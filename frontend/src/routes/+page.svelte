@@ -24,6 +24,47 @@
 	// Only estimated jams get ink; every other street stays plain.
 	const STREET_JAM: maplibregl.ExpressionSpecification = ['case', ['<', ['coalesce', ['feature-state', 'ratio'], 1], 0.6], 1, 0];
 
+	// Print textures for the ground: hatching and stipple in the card's own inks.
+	function texture(draw: (g: CanvasRenderingContext2D) => void, size = 12) {
+		const c = document.createElement('canvas');
+		c.width = c.height = size;
+		const g = c.getContext('2d')!;
+		draw(g);
+		return g.getImageData(0, 0, size, size);
+	}
+	const TEXTURES = {
+		grass: (g: CanvasRenderingContext2D) => {
+			g.fillStyle = '#c9d6c9';
+			g.fillRect(0, 0, 12, 12);
+			g.strokeStyle = 'rgba(31,42,68,0.22)';
+			g.beginPath();
+			g.moveTo(0, 12);
+			g.lineTo(12, 0);
+			g.stroke();
+		},
+		water: (g: CanvasRenderingContext2D) => {
+			g.fillStyle = '#b4c3d3';
+			g.fillRect(0, 0, 12, 12);
+			g.strokeStyle = 'rgba(31,42,68,0.3)';
+			g.beginPath();
+			g.moveTo(1, 4);
+			g.quadraticCurveTo(4, 2, 7, 4);
+			g.stroke();
+		},
+		sand: (g: CanvasRenderingContext2D) => {
+			g.fillStyle = '#e6dcb9';
+			g.fillRect(0, 0, 12, 12);
+			g.fillStyle = 'rgba(31,42,68,0.25)';
+			for (const [x, y] of [[2, 3], [8, 2], [5, 8], [10, 10]]) g.fillRect(x, y, 1, 1);
+		},
+		parking: (g: CanvasRenderingContext2D) => {
+			g.fillStyle = '#c4ccd1';
+			g.fillRect(0, 0, 12, 12);
+			g.fillStyle = INK.white;
+			g.fillRect(0, 0, 1, 6); // painted stall lines
+		}
+	};
+
 	function phase(a: Item, n?: number) {
 		if (n) return `Number ${n} to land`;
 		if (!a.onGround) return (a.vrate ?? 0) > 300 ? 'Climbing out' : 'In the air';
@@ -70,8 +111,15 @@
 
 		const map = new maplibregl.Map({
 			container,
-			style: { version: 8, sources: {}, layers: [{ id: 'ground', type: 'background', paint: { 'background-color': INK.ground } }] },
-			center: [-118.397, 33.943],
+			style: {
+				version: 8,
+				// Low raking light so building walls shade like an offset-printed isometric plate.
+				light: { anchor: 'viewport', color: '#ffffff', intensity: 0.55, position: [1.4, 200, 35] },
+				sources: {},
+				layers: [{ id: 'ground', type: 'background', paint: { 'background-color': INK.ground } }]
+			},
+			hash: true, // the camera lives in the URL, so a view can be shared
+			center: wide ? [-118.397, 33.943] : [-118.389, 33.945], // phones: keep the 405 in frame
 			zoom: wide ? 13.3 : 12.4,
 			pitch: 48,
 			bearing: -12,
@@ -84,29 +132,47 @@
 
 		map.on('load', async () => {
 			const geo = (name: string) => fetch(`${backend}/geo/${name}.geojson`).then((r) => r.json());
-			const [airfield, roads, buildings, transit] = await Promise.all(['airfield', 'roads', 'buildings', 'transit'].map(geo));
+			const [airfield, roads, buildings, transit, land] = await Promise.all(['airfield', 'roads', 'buildings', 'transit', 'land'].map(geo));
 			map.addSource('airfield', { type: 'geojson', data: airfield });
 			map.addSource('roads', { type: 'geojson', data: roads, promoteId: 'id' });
 			map.addSource('buildings', { type: 'geojson', data: buildings });
 			map.addSource('transit', { type: 'geojson', data: transit });
+			map.addSource('land', { type: 'geojson', data: land });
+			for (const [name, draw] of Object.entries(TEXTURES)) map.addImage(name, texture(draw));
 			const isPoly: maplibregl.ExpressionSpecification = ['==', ['geometry-type'], 'Polygon'];
 			const is = (k: string, v: string | string[]): maplibregl.ExpressionSpecification => ['match', ['get', k], v, true, false];
-			// A true width in metres when zoomed in, never thinner than a pixel zoomed out.
-			const metres = (m: number): maplibregl.ExpressionSpecification => ['interpolate', ['exponential', 2], ['zoom'], 12, Math.max(m / 38, 1), 18, m * 2.7];
+			// A true width in metres when zoomed in, never thinner than `min` pixels zoomed out.
+			const metres = (m: number, min: number): maplibregl.ExpressionSpecification => ['interpolate', ['exponential', 2], ['zoom'], 12, min, 15, Math.max(m / 4, min), 18, m * 2.7];
 			const freeway = is('highway', ['motorway', 'motorway_link']);
 			const isLine: maplibregl.ExpressionSpecification = ['==', ['geometry-type'], 'LineString'];
 
-			map.addLayer({ id: 'aprons', type: 'fill', source: 'airfield', filter: ['all', isPoly, is('aeroway', 'apron')], paint: { 'fill-color': '#ccd5da' } });
-			map.addLayer({ id: 'taxiways', type: 'line', source: 'airfield', filter: is('aeroway', 'taxiway'), layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#c3ccd1', 'line-width': metres(23) } });
+			const landKind: maplibregl.ExpressionSpecification = ['coalesce', ['get', 'natural'], ['get', 'landuse'], ['get', 'leisure'], ['get', 'amenity']];
+			map.addLayer({
+				id: 'land',
+				type: 'fill',
+				source: 'land',
+				paint: { 'fill-pattern': ['match', landKind, 'water', 'water', ['sand', 'beach'], 'sand', 'parking', 'parking', 'grass'] }
+			});
+			map.addLayer({ id: 'aprons', type: 'fill', source: 'airfield', filter: ['all', isPoly, is('aeroway', 'apron')], paint: { 'fill-color': '#c6cfd5' } });
+			map.addLayer({ id: 'taxiways', type: 'line', source: 'airfield', filter: is('aeroway', 'taxiway'), layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#b9c3c9', 'line-width': metres(23, 1.5) } });
 			map.addLayer({ id: 'taxi-lines', type: 'line', source: 'airfield', filter: is('aeroway', 'taxiway'), minzoom: 14.5, paint: { 'line-color': INK.yellow, 'line-width': 1 } });
-			map.addLayer({ id: 'runways', type: 'line', source: 'airfield', filter: is('aeroway', 'runway'), paint: { 'line-color': INK.navy, 'line-width': metres(46) } });
+			map.addLayer({ id: 'runways', type: 'line', source: 'airfield', filter: is('aeroway', 'runway'), paint: { 'line-color': INK.navy, 'line-width': metres(46, 5) } });
 			map.addLayer({ id: 'runway-lines', type: 'line', source: 'airfield', filter: is('aeroway', 'runway'), paint: { 'line-color': INK.white, 'line-width': 1, 'line-dasharray': [6, 6] } });
 			map.addLayer({ id: 'gates', type: 'circle', source: 'airfield', filter: ['==', ['geometry-type'], 'Point'], minzoom: 15.5, paint: { 'circle-radius': 2, 'circle-color': INK.navy } });
 
-			map.addLayer({ id: 'streets', type: 'line', source: 'roads', filter: ['!', freeway], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#c4ccd1', 'line-width': ['match', ['get', 'highway'], ['primary', 'trunk'], 3, 'secondary', 2.2, 1.5] } });
-			map.addLayer({ id: 'street-jams', type: 'line', source: 'roads', filter: ['!', freeway], paint: { 'line-color': INK.red, 'line-opacity': STREET_JAM, 'line-width': 2.2, 'line-dasharray': [2, 1.5] } });
-			map.addLayer({ id: 'freeway-edge', type: 'line', source: 'roads', filter: freeway, layout: { 'line-join': 'round' }, paint: { 'line-color': INK.navy, 'line-width': roadWidthExpression(2) as maplibregl.ExpressionSpecification } });
-			map.addLayer({ id: 'freeway', type: 'line', source: 'roads', filter: freeway, layout: { 'line-join': 'round' }, paint: { 'line-color': '#aeb8bf', 'line-width': roadWidthExpression() as maplibregl.ExpressionSpecification } });
+			const bridge: maplibregl.ExpressionSpecification = ['has', 'bridge'];
+			map.addLayer({ id: 'service', type: 'line', source: 'roads', filter: is('highway', 'service'), minzoom: 14, paint: { 'line-color': '#c4ccd1', 'line-width': 1.2 } });
+			map.addLayer({ id: 'streets', type: 'line', source: 'roads', filter: ['all', ['!', freeway], ['!', is('highway', 'service')]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#c4ccd1', 'line-width': ['match', ['get', 'highway'], ['primary', 'trunk'], 3, 'secondary', 2.2, 1.5] } });
+			map.addLayer({ id: 'street-jams', type: 'line', source: 'roads', filter: ['all', ['!', freeway], ['!', is('highway', 'service')]], paint: { 'line-color': INK.red, 'line-opacity': STREET_JAM, 'line-width': 2.2, 'line-dasharray': [2, 1.5] } });
+			// Ground-level freeway first, then overpasses with a shadow so they read as lifted.
+			const levels: [string, maplibregl.ExpressionSpecification][] = [['', ['!', bridge]], ['-bridge', bridge]];
+			for (const [suffix, level] of levels) {
+				const filter: maplibregl.FilterSpecification = ['all', freeway, level];
+				if (suffix)
+					map.addLayer({ id: 'overpass-shadow', type: 'line', source: 'roads', filter, paint: { 'line-color': INK.navy, 'line-opacity': 0.18, 'line-blur': 2, 'line-translate': [3, 4], 'line-width': roadWidthExpression(4) as maplibregl.ExpressionSpecification } });
+				map.addLayer({ id: `freeway-edge${suffix}`, type: 'line', source: 'roads', filter, layout: { 'line-join': 'round' }, paint: { 'line-color': INK.navy, 'line-width': roadWidthExpression(2) as maplibregl.ExpressionSpecification } });
+				map.addLayer({ id: `freeway${suffix}`, type: 'line', source: 'roads', filter, layout: { 'line-join': 'round' }, paint: { 'line-color': '#9da8b0', 'line-width': roadWidthExpression() as maplibregl.ExpressionSpecification } });
+			}
 
 			map.addLayer({ id: 'rail', type: 'line', source: 'transit', filter: isLine, paint: { 'line-color': INK.navy, 'line-width': 3 } });
 			map.addLayer({ id: 'rail-ties', type: 'line', source: 'transit', filter: isLine, paint: { 'line-color': INK.ground, 'line-width': 1, 'line-dasharray': [1, 1] } });
@@ -116,7 +182,7 @@
 				type: 'fill-extrusion',
 				source: 'buildings',
 				paint: {
-					'fill-extrusion-color': ['match', ['get', 'building'], ['terminal', 'transportation', 'hangar'], INK.white, '#e8ebe9'],
+					'fill-extrusion-color': ['match', ['get', 'building'], ['terminal', 'transportation', 'hangar'], INK.white, '#eceeec'],
 					'fill-extrusion-height': ['coalesce', ['to-number', ['get', 'height']], 6],
 					'fill-extrusion-vertical-gradient': true
 				}
@@ -182,8 +248,8 @@
 		<summary>How to read this card</summary>
 		<ol>
 			<li>
-				<svg viewBox="0 0 44 20" aria-hidden="true"><rect x="0" y="2" width="44" height="16" fill="#aeb8bf" stroke="#1f2a44" /><g stroke="#1f2a44" stroke-width="1"><rect x="4" y="5" width="7" height="4" fill="#fbfaf6" /><rect x="26" y="5" width="7" height="4" fill="#fbfaf6" /><rect x="10" y="11" width="7" height="4" fill="#d6402b" /><rect x="18" y="11" width="7" height="4" fill="#d6402b" /><rect x="26" y="11" width="7" height="4" fill="#d6402b" /></g></svg>
-				<span><b>Every car is drawn.</b> Freeway lanes fill up as traffic slows, from live Caltrans detectors. Red cars are crawling.</span>
+				<svg viewBox="0 0 44 20" aria-hidden="true"><rect x="0" y="2" width="44" height="16" fill="#9da8b0" stroke="#1f2a44" /><line x1="0" y1="18.5" x2="44" y2="18.5" stroke="#d6402b" stroke-width="2" /><line x1="0" y1="10" x2="44" y2="10" stroke="#fbfaf6" stroke-width=".8" stroke-dasharray="2 3" /><g stroke="#1f2a44" stroke-width=".8"><rect x="4" y="5" width="7" height="3.5" fill="#fbfaf6" /><rect x="22" y="5" width="12" height="3.5" fill="#fbfaf6" /><rect x="3" y="12" width="6" height="3.5" fill="#c3c9cf" /><rect x="10" y="12" width="6" height="3.5" fill="#1f2a44" /><rect x="17" y="12" width="6" height="3.5" fill="#f2b705" /><rect x="24" y="12" width="6" height="3.5" fill="#fbfaf6" /><rect x="31" y="12" width="6" height="3.5" fill="#7d8796" /></g></svg>
+				<span><b>Every vehicle is drawn.</b> Freeway lanes fill up as traffic slows, from live Caltrans detectors. A red edge marks a jam.</span>
 			</li>
 			<li>
 				<svg viewBox="0 0 44 20" aria-hidden="true"><line x1="2" y1="10" x2="42" y2="10" stroke="#c4ccd1" stroke-width="4" /><line x1="2" y1="10" x2="42" y2="10" stroke="#d6402b" stroke-width="2.5" stroke-dasharray="5 4" /></svg>
@@ -234,7 +300,7 @@
 			<svg viewBox="0 0 240 60" aria-hidden="true">
 				<line x1="10" y1="44" x2="230" y2="44" stroke="#1f2a44" stroke-width="10" />
 				<line x1="14" y1="44" x2="226" y2="44" stroke="#fbfaf6" stroke-width="1.5" stroke-dasharray="8 7" class="dashes" />
-				<g class="plane"><path d="M0 0h20l9-7h3l-4 7h8v2h-8l4 7h-3l-9-7H0z" fill="#fbfaf6" stroke="#1f2a44" stroke-width="1.2" transform="translate(4 33)" /></g>
+				<g class="plane"><path d="M0 0h20l9-7h3l-4 7h8v2h-8l4 7h-3l-9-7H0z" fill="#fbfaf6" stroke="#1f2a44" stroke-width="1.2" transform="translate(44 33) scale(-1 1)" /></g>
 			</svg>
 			<p><b>Little LAX</b> is loading the airport</p>
 		</div>

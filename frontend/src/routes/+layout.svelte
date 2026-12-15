@@ -23,7 +23,7 @@
 		src: url('/fonts/archivo-latin.woff2') format('woff2');
 	}
 	:global(:root) {
-		--ground: #dfe5e8;
+		--ground: #d5dde2;
 		--navy: #1f2a44;
 		--white: #fbfaf6;
 		--yellow: #f2b705;
