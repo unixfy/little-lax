@@ -2,7 +2,7 @@
 import { poll, upsert } from './state.ts';
 import { gateAt } from './gates.ts';
 
-type Ac = { hex: string; flight?: string; r?: string; t?: string; category?: string; lat?: number; lon?: number; alt_baro?: number | 'ground'; gs?: number; track?: number; true_heading?: number };
+type Ac = { hex: string; flight?: string; r?: string; t?: string; category?: string; lat?: number; lon?: number; alt_baro?: number | 'ground'; baro_rate?: number; gs?: number; track?: number; true_heading?: number };
 
 export function startAdsb() {
   poll('adsb', 5000, async () => {
@@ -22,6 +22,8 @@ export function startAdsb() {
           alt: onGround ? 0 : a.alt_baro,
           onGround,
           type: a.t,
+          category: a.category,
+          vrate: a.baro_rate,
           reg: a.r,
           gate: onGround && speed < 1 ? gateAt(a.lat, a.lon) : undefined,
         });
