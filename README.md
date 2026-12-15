@@ -29,5 +29,5 @@ Frontend (Cloudflare Workers):
 
 ```sh
 cd frontend
-PUBLIC_BACKEND_URL=https://your-backend.example.com npm run deploy
+PUBLIC_BACKEND_URL=https://your-backend.example.com npm run deploy   # needs `npx wrangler login` once
 ```

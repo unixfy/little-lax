@@ -1,0 +1,6 @@
+{
+	// Not named wrangler.jsonc: the Cloudflare Vite plugin refuses that file. The page is prerendered (no SSR), so the Worker only serves static assets built by adapter-cloudflare.
+	"name": "little-lax",
+	"compatibility_date": "2026-12-08",
+	"assets": { "directory": ".cloudflare/output/v1/workers/default/assets" }
+}
