@@ -48,3 +48,14 @@ export function prune(kind: Kind, maxAgeMs: number) {
   const cutoff = Date.now() - maxAgeMs;
   for (const [id, item] of maps[kind]) if (item.t < cutoff) remove(kind, id);
 }
+
+// Run fn now and every intervalMs; a failure is logged and never crashes the process.
+export function poll(source: string, intervalMs: number, fn: () => Promise<void>) {
+  const run = () =>
+    fn().then(
+      () => void (health[source] = new Date().toISOString()),
+      (err) => console.error(`${source} poll failed:`, err.message ?? err),
+    );
+  run();
+  return setInterval(run, intervalMs);
+}
