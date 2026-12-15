@@ -117,6 +117,7 @@
 				for (const kind of ['freewaySegments', 'streetSegments'])
 					for (const [id, seg] of Object.entries<Record<string, any> | null>(changed[kind] ?? {}))
 						if (seg) map.setFeatureState({ source: 'roads', id }, { ratio: seg.speed / (seg.limit ?? 65) });
+						else map.removeFeatureState({ source: 'roads', id });
 			};
 			const frame = () => {
 				src('aircraft').setData(points(extrapolate(state.aircraft)));

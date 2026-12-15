@@ -10,12 +10,15 @@ export function connect(url: string, onChange: (state: State, changed: State) =>
 		ws = new WebSocket(url);
 		ws.onmessage = (e) => {
 			const msg = JSON.parse(e.data);
-			if (msg.type === 'snapshot') state = msg.data;
+			if (msg.type === 'snapshot') {
+				state = msg.data;
+				for (const items of Object.values(state)) for (const item of Object.values(items)) item.t = Date.now();
+			}
 			else if (msg.type === 'diff')
 				for (const [kind, items] of Object.entries<Record<string, Item | null>>(msg.data))
 					for (const [id, item] of Object.entries(items)) {
 						state[kind] ??= {};
-						if (item) state[kind][id] = item;
+						if (item) state[kind][id] = { ...item, t: Date.now() }; // local receive time: immune to clock skew
 						else delete state[kind][id];
 					}
 			else return;
