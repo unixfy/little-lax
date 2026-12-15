@@ -13,7 +13,8 @@
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
-		"deploy": "test -n \"$PUBLIC_BACKEND_URL\" || { echo \"Set PUBLIC_BACKEND_URL to the backend URL\"; exit 1; }; vite build && wrangler deploy -c deploy.wrangler.jsonc"
+		"deploy": "test -n \"$PUBLIC_BACKEND_URL\" || { echo \"Set PUBLIC_BACKEND_URL to the backend URL\"; exit 1; }; vite build && wrangler deploy -c deploy.wrangler.jsonc",
+		"test": "node --test"
 	},
 	"devDependencies": {
 		"@sveltejs/adapter-cloudflare": "^10.0.1",

@@ -4,143 +4,160 @@
 	import 'maplibre-gl/dist/maplibre-gl.css';
 	// Vite bundles maplibre, so it cannot find its worker next to itself; point it there explicitly.
 	import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+	import mark from '#lib/assets/favicon.svg';
 	import { PUBLIC_BACKEND_URL } from '$app/env/public';
-	import { connect, type State } from '#lib/live.ts';
+	import { connect, type State, type Item } from '#lib/live.ts';
+	import { createScene, arrivalOrder, laneWidthExpression, INK, type Hit } from '#lib/scene.ts';
+	import { silhouette, specFor, AIRLINES } from '#lib/aircraft.ts';
 
 	let container: HTMLDivElement;
+	let overlay: HTMLCanvasElement;
+	let cardArt = $state<HTMLCanvasElement>();
+	let loading = $state(true);
+	let live = $state(false);
+	let selected = $state<Hit | null>(null);
+	let item = $state<Item | null>(null);
+	let arrivalNo = $state<number | undefined>();
+	let legendOpen = $state(true);
+	let cameraLoadedAt = $state('');
 
-	// Speed as a share of free flow: red when crawling, green at the limit.
-	const SPEED_COLOR: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['feature-state', 'ratio'], 0.2, '#d7301f', 0.5, '#fc8d59', 0.8, '#91cf60', 1, '#1a9850'];
-	const AREA_COLOR = { apron: '#e4e4e4', terminal: '#c9c4bb' };
+	// Only estimated jams get ink; every other street stays plain.
+	const STREET_JAM: maplibregl.ExpressionSpecification = ['case', ['<', ['coalesce', ['feature-state', 'ratio'], 1], 0.6], 1, 0];
 
-	const points = (items: Record<string, any> = {}) => ({
-		type: 'FeatureCollection' as const,
-		features: Object.entries(items).map(([id, p]) => ({
-			type: 'Feature' as const,
-			properties: { ...p, id },
-			geometry: { type: 'Point' as const, coordinates: [p.lon, p.lat] }
-		}))
+	function phase(a: Item, n?: number) {
+		if (n) return `Number ${n} to land`;
+		if (!a.onGround) return (a.vrate ?? 0) > 300 ? 'Climbing out' : 'In the air';
+		if (a.gate) return `Parked at gate ${a.gate}`;
+		return a.speed > 3 ? 'Taxiing' : 'On the ground';
+	}
+
+	// Draw the selected aircraft large on the card, the same shape as on the map.
+	$effect(() => {
+		if (!cardArt || selected?.kind !== 'aircraft' || !item) return;
+		const spec = specFor(item.type, item.category);
+		const ctx = cardArt.getContext('2d')!;
+		const dpr = devicePixelRatio || 1;
+		const [w, h] = [cardArt.clientWidth, cardArt.clientHeight];
+		[cardArt.width, cardArt.height] = [w * dpr, h * dpr];
+		const k = Math.min((w - 24) / spec.span, (h - 24) / spec.length);
+		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+		ctx.translate(w / 2, h / 2);
+		ctx.save();
+		ctx.translate(2, 1.5); // the yellow pass prints off register
+		ctx.scale(k, k);
+		ctx.fillStyle = INK.yellow;
+		ctx.fill(silhouette(spec));
+		ctx.restore();
+		ctx.scale(k, k);
+		ctx.fillStyle = INK.white;
+		ctx.fill(silhouette(spec));
+		ctx.strokeStyle = INK.navy;
+		ctx.lineWidth = 1.4 / k;
+		ctx.lineJoin = 'round';
+		ctx.stroke(silhouette(spec));
 	});
-
-	// Dead-reckon aircraft from their last report so they glide between ~5 s updates.
-	function extrapolate(items: Record<string, any> = {}) {
-		const now = Date.now();
-		const moved: Record<string, any> = {};
-		for (const [id, a] of Object.entries(items)) {
-			const m = Math.min((now - a.t) / 1000, 10) * a.speed * 0.5144; // knots -> metres travelled
-			const h = (a.heading * Math.PI) / 180;
-			moved[id] = { ...a, lat: a.lat + (m * Math.cos(h)) / 111_000, lon: a.lon + (m * Math.sin(h)) / 92_000 };
-		}
-		return moved;
-	}
-
-	// A small arrow icon, drawn once, rotated per aircraft by heading.
-	function arrow(size: number, color: string) {
-		const c = document.createElement('canvas');
-		c.width = c.height = size;
-		const g = c.getContext('2d')!;
-		g.fillStyle = color;
-		g.beginPath();
-		g.moveTo(size / 2, 0);
-		g.lineTo(size * 0.9, size);
-		g.lineTo(size / 2, size * 0.75);
-		g.lineTo(size * 0.1, size);
-		g.fill();
-		return g.getImageData(0, 0, size, size);
-	}
 
 	onMount(() => {
 		maplibregl.setWorkerUrl(workerUrl);
-		let timer: ReturnType<typeof setInterval>;
-		let close: (() => void) | undefined;
 		// Empty in dev: the Vite proxy forwards /geo and /ws from this origin to the backend.
 		const backend = PUBLIC_BACKEND_URL || location.origin;
+		const fixture = new URLSearchParams(location.search).has('fixture');
+		const wide = matchMedia('(min-width: 720px)').matches;
+		let state: State = {};
+		let raf = 0;
+		let close: (() => void) | undefined;
+		legendOpen = wide;
+
 		const map = new maplibregl.Map({
 			container,
-			style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#f6f4ef' } }] },
-			center: [-118.405, 33.94],
-			zoom: 13.4,
+			style: { version: 8, sources: {}, layers: [{ id: 'ground', type: 'background', paint: { 'background-color': INK.ground } }] },
+			center: [-118.397, 33.943],
+			zoom: wide ? 13.3 : 12.4,
+			pitch: 48,
+			bearing: -12,
+			minZoom: 11.5,
+			maxZoom: 18.5,
+			maxBounds: [[-118.5, 33.86], [-118.31, 34.01]],
 			attributionControl: false
 		});
-		map.addControl(
-			new maplibregl.AttributionControl({
-				customAttribution: [
-					'© OpenStreetMap contributors',
-					'Aircraft: adsb.lol (ODbL)',
-					'Freeways and cameras: Caltrans',
-					'Street speeds are estimated from nearby freeway detectors'
-				]
-			})
-		);
+		map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
 
-		map.on('load', () => {
-			map.addImage('plane', arrow(32, '#1d3557'));
-			map.addSource('airfield', { type: 'geojson', data: `${backend}/geo/airfield.geojson` });
-			map.addSource('roads', { type: 'geojson', data: `${backend}/geo/roads.geojson`, promoteId: 'id' });
-			for (const s of ['aircraft', 'vehicles', 'cameras']) map.addSource(s, { type: 'geojson', data: points() });
+		map.on('load', async () => {
+			const geo = (name: string) => fetch(`${backend}/geo/${name}.geojson`).then((r) => r.json());
+			const [airfield, roads, buildings, transit] = await Promise.all(['airfield', 'roads', 'buildings', 'transit'].map(geo));
+			map.addSource('airfield', { type: 'geojson', data: airfield });
+			map.addSource('roads', { type: 'geojson', data: roads, promoteId: 'id' });
+			map.addSource('buildings', { type: 'geojson', data: buildings });
+			map.addSource('transit', { type: 'geojson', data: transit });
+			const isPoly: maplibregl.ExpressionSpecification = ['==', ['geometry-type'], 'Polygon'];
+			const is = (k: string, v: string | string[]): maplibregl.ExpressionSpecification => ['match', ['get', k], v, true, false];
+			// A true width in metres when zoomed in, never thinner than a pixel zoomed out.
+			const metres = (m: number): maplibregl.ExpressionSpecification => ['interpolate', ['exponential', 2], ['zoom'], 12, Math.max(m / 38, 1), 18, m * 2.7];
+			const freeway = is('highway', ['motorway', 'motorway_link']);
+			const freewayWidth: maplibregl.ExpressionSpecification = ['*', ['coalesce', ['to-number', ['get', 'lanes']], 1], laneWidthExpression as maplibregl.ExpressionSpecification];
+			const isLine: maplibregl.ExpressionSpecification = ['==', ['geometry-type'], 'LineString'];
 
-			map.addLayer({ id: 'areas', type: 'fill', source: 'airfield', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': ['match', ['get', 'aeroway'], 'terminal', AREA_COLOR.terminal, AREA_COLOR.apron] } });
-			map.addLayer({ id: 'runways', type: 'line', source: 'airfield', filter: ['==', ['get', 'aeroway'], 'runway'], paint: { 'line-color': '#555', 'line-width': ['interpolate', ['exponential', 2], ['zoom'], 12, 4, 16, 45] } });
-			map.addLayer({ id: 'taxiways', type: 'line', source: 'airfield', filter: ['==', ['get', 'aeroway'], 'taxiway'], paint: { 'line-color': '#999', 'line-width': ['interpolate', ['exponential', 2], ['zoom'], 12, 1, 16, 12] } });
-			map.addLayer({ id: 'gates', type: 'circle', source: 'airfield', filter: ['==', ['geometry-type'], 'Point'], minzoom: 15, paint: { 'circle-radius': 2, 'circle-color': '#888' } });
+			map.addLayer({ id: 'aprons', type: 'fill', source: 'airfield', filter: ['all', isPoly, is('aeroway', 'apron')], paint: { 'fill-color': '#ccd5da' } });
+			map.addLayer({ id: 'taxiways', type: 'line', source: 'airfield', filter: is('aeroway', 'taxiway'), layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#c3ccd1', 'line-width': metres(23) } });
+			map.addLayer({ id: 'taxi-lines', type: 'line', source: 'airfield', filter: is('aeroway', 'taxiway'), minzoom: 14.5, paint: { 'line-color': INK.yellow, 'line-width': 1 } });
+			map.addLayer({ id: 'runways', type: 'line', source: 'airfield', filter: is('aeroway', 'runway'), paint: { 'line-color': INK.navy, 'line-width': metres(46) } });
+			map.addLayer({ id: 'runway-lines', type: 'line', source: 'airfield', filter: is('aeroway', 'runway'), paint: { 'line-color': INK.white, 'line-width': 1, 'line-dasharray': [6, 6] } });
+			map.addLayer({ id: 'gates', type: 'circle', source: 'airfield', filter: ['==', ['geometry-type'], 'Point'], minzoom: 15.5, paint: { 'circle-radius': 2, 'circle-color': INK.navy } });
+
+			map.addLayer({ id: 'streets', type: 'line', source: 'roads', filter: ['!', freeway], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#c4ccd1', 'line-width': ['match', ['get', 'highway'], ['primary', 'trunk'], 3, 'secondary', 2.2, 1.5] } });
+			map.addLayer({ id: 'street-jams', type: 'line', source: 'roads', filter: ['!', freeway], paint: { 'line-color': INK.red, 'line-opacity': STREET_JAM, 'line-width': 2.2, 'line-dasharray': [2, 1.5] } });
+			map.addLayer({ id: 'freeway-edge', type: 'line', source: 'roads', filter: freeway, layout: { 'line-join': 'round' }, paint: { 'line-color': INK.navy, 'line-width': ['+', freewayWidth, 2] } });
+			map.addLayer({ id: 'freeway', type: 'line', source: 'roads', filter: freeway, layout: { 'line-join': 'round' }, paint: { 'line-color': '#aeb8bf', 'line-width': freewayWidth } });
+
+			map.addLayer({ id: 'rail', type: 'line', source: 'transit', filter: isLine, paint: { 'line-color': INK.navy, 'line-width': 3 } });
+			map.addLayer({ id: 'rail-ties', type: 'line', source: 'transit', filter: isLine, paint: { 'line-color': INK.ground, 'line-width': 1, 'line-dasharray': [1, 1] } });
+
 			map.addLayer({
-				id: 'roads',
-				type: 'line',
-				source: 'roads',
+				id: 'buildings',
+				type: 'fill-extrusion',
+				source: 'buildings',
 				paint: {
-					'line-color': ['case', ['==', ['feature-state', 'ratio'], null], '#c8c8c8', SPEED_COLOR],
-					'line-width': ['match', ['get', 'highway'], 'motorway', 4, 'motorway_link', 1.5, 'primary', 2.5, 2]
+					'fill-extrusion-color': ['match', ['get', 'building'], ['terminal', 'transportation', 'hangar'], INK.white, '#e8ebe9'],
+					'fill-extrusion-height': ['coalesce', ['to-number', ['get', 'height']], 6],
+					'fill-extrusion-vertical-gradient': true
 				}
 			});
-			map.addLayer({ id: 'vehicles', type: 'circle', source: 'vehicles', paint: { 'circle-radius': 3, 'circle-color': '#e09f3e', 'circle-stroke-width': 1, 'circle-stroke-color': '#fff' } });
-			map.addLayer({
-				id: 'aircraft',
-				type: 'symbol',
-				source: 'aircraft',
-				layout: { 'icon-image': 'plane', 'icon-size': 0.6, 'icon-rotate': ['get', 'heading'], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true }
-			});
-			map.addLayer({ id: 'cameras', type: 'circle', source: 'cameras', paint: { 'circle-radius': 5, 'circle-color': '#457b9d', 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' } });
 
-			map.on('click', 'cameras', (e: maplibregl.MapLayerMouseEvent) => {
-				const p = e.features![0].properties;
-				const box = document.createElement('div');
-				const img = Object.assign(document.createElement('img'), { src: `${p.image}?t=${Date.now()}`, alt: `Caltrans camera: ${p.name}`, width: 320 });
-				const caption = Object.assign(document.createElement('p'), { textContent: `${p.name}, loaded ${new Date().toLocaleTimeString()}` });
-				box.append(img, caption);
-				new maplibregl.Popup({ maxWidth: '340px' }).setLngLat(e.lngLat).setDOMContent(box).addTo(map);
-			});
-			map.on('click', 'aircraft', (e: maplibregl.MapLayerMouseEvent) => {
-				const p = e.features![0].properties;
-				const text = [p.callsign, p.type, p.onGround ? (p.gate ? `gate ${p.gate}` : 'on ground') : `${p.alt} ft`].filter(Boolean).join(' · ');
-				new maplibregl.Popup().setLngLat(e.lngLat).setText(text).addTo(map);
+			const scene = createScene(map, overlay, roads.features, transit.features);
+			map.on('click', (e) => {
+				selected = scene.pick(e.point.x, e.point.y);
+				if (selected?.kind === 'cameras') cameraLoadedAt = new Date().toLocaleTimeString();
 			});
 
-			let state: State = {};
-			const src = (id: string) => map.getSource(id) as maplibregl.GeoJSONSource;
+			const frame = (now: number) => {
+				const arrivals = arrivalOrder(state.aircraft);
+				scene.draw(state, selected, arrivals, now);
+				item = selected ? (state[selected.kind]?.[selected.id] ?? null) : null;
+				arrivalNo = selected ? arrivals.get(selected.id) : undefined;
+				raf = requestAnimationFrame(frame);
+			};
+			raf = requestAnimationFrame(frame);
+
 			const onChange = (s: State, changed: State) => {
 				state = s;
-				src('vehicles').setData(points(s.vehicles));
-				src('cameras').setData(points(s.cameras));
-				for (const kind of ['freewaySegments', 'streetSegments'])
-					for (const [id, seg] of Object.entries<Record<string, any> | null>(changed[kind] ?? {}))
-						if (seg) map.setFeatureState({ source: 'roads', id }, { ratio: seg.speed / (seg.limit ?? 65) });
-						else map.removeFeatureState({ source: 'roads', id });
+				for (const [id, seg] of Object.entries<Record<string, any> | null>(changed.streetSegments ?? {}))
+					if (seg) map.setFeatureState({ source: 'roads', id }, { ratio: seg.speed / seg.limit });
+					else map.removeFeatureState({ source: 'roads', id });
+				if (loading) map.once('idle', () => (loading = false));
 			};
-			// 10 updates a second looks smooth at this zoom and is far cheaper than every frame.
-			timer = setInterval(() => src('aircraft').setData(points(extrapolate(state.aircraft))), 100);
-
 			// Wait for the road layer to load so feature-state has features to attach to.
 			map.once('idle', () => {
-			if (new URLSearchParams(location.search).has('fixture'))
-				fetch('/fixture.json').then((r) => r.json()).then((data) => {
-					for (const items of Object.values<Record<string, any>>(data)) for (const item of Object.values(items)) item.t = Date.now();
-					onChange(data, data);
-				});
-			else close = connect(`${backend.replace(/^http/, 'ws')}/ws`, onChange);
+				if (fixture)
+					fetch('/fixture.json').then((r) => r.json()).then((data) => {
+						for (const items of Object.values<Record<string, any>>(data)) for (const it of Object.values(items)) it.t = Date.now();
+						live = true;
+						onChange(data, data);
+					});
+				else close = connect(`${backend.replace(/^http/, 'ws')}/ws`, onChange, (on) => (live = on));
 			});
 		});
 		return () => {
-			clearInterval(timer);
+			cancelAnimationFrame(raf);
 			close?.();
 			map.remove();
 		};
@@ -149,14 +166,373 @@
 
 <svelte:head><title>Little LAX</title></svelte:head>
 
-<div class="map" bind:this={container}></div>
+<main>
+	<div class="map" bind:this={container}></div>
+	<canvas class="overlay" bind:this={overlay} aria-hidden="true"></canvas>
+
+	<header class="band">
+		<img src={mark} alt="" width="28" height="28" />
+		<div>
+			<h1>Little LAX</h1>
+			<p>Live model of Los Angeles International</p>
+		</div>
+		<span class="status" class:off={!live}>{live ? 'Live' : 'Connecting'}</span>
+	</header>
+
+	<details class="legend" bind:open={legendOpen}>
+		<summary>How to read this card</summary>
+		<ol>
+			<li>
+				<svg viewBox="0 0 44 20" aria-hidden="true"><rect x="0" y="2" width="44" height="16" fill="#aeb8bf" stroke="#1f2a44" /><g stroke="#1f2a44" stroke-width="1"><rect x="4" y="5" width="7" height="4" fill="#fbfaf6" /><rect x="26" y="5" width="7" height="4" fill="#fbfaf6" /><rect x="10" y="11" width="7" height="4" fill="#d6402b" /><rect x="18" y="11" width="7" height="4" fill="#d6402b" /><rect x="26" y="11" width="7" height="4" fill="#d6402b" /></g></svg>
+				<span><b>Every car is drawn.</b> Freeway lanes fill up as traffic slows, from live Caltrans detectors. Red cars are crawling.</span>
+			</li>
+			<li>
+				<svg viewBox="0 0 44 20" aria-hidden="true"><line x1="2" y1="10" x2="42" y2="10" stroke="#c4ccd1" stroke-width="4" /><line x1="2" y1="10" x2="42" y2="10" stroke="#d6402b" stroke-width="2.5" stroke-dasharray="5 4" /></svg>
+				<span><b>Dashed red streets</b> are estimated jams, worked out from the nearest freeway detector.</span>
+			</li>
+			<li>
+				<svg viewBox="0 0 44 20" aria-hidden="true"><g stroke="#1f2a44" stroke-width="1.2" fill="#f2b705"><rect x="4" y="6" width="17" height="8" /><rect x="23" y="6" width="17" height="8" /></g></svg>
+				<span><b>Yellow trains</b> are Metro C and K Line trains, one block per car.</span>
+			</li>
+			<li>
+				<svg viewBox="0 0 44 20" aria-hidden="true"><path d="M14 10h14l6-5h2l-3 5h5v1h-5l3 5h-2l-6-5H14z" fill="#fbfaf6" stroke="#1f2a44" /><circle cx="8" cy="10" r="6" fill="#1f2a44" /><text x="8" y="13" text-anchor="middle" font-size="8" font-weight="800" fill="#fbfaf6">1</text></svg>
+				<span><b>Numbered planes</b> are lined up to land, closest first. Each plane is drawn as its real type.</span>
+			</li>
+		</ol>
+		<p class="credits">© OpenStreetMap contributors · Caltrans · LA Metro · aircraft from adsb.lol (ODbL)</p>
+	</details>
+
+	{#if selected && item}
+		<aside class="card" aria-live="polite">
+			<button class="close" onclick={() => (selected = null)} aria-label="Close">
+				<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" /></svg>
+			</button>
+			{#if selected.kind === 'aircraft'}
+				<canvas class="art" bind:this={cardArt} aria-hidden="true"></canvas>
+				<h2>{AIRLINES[item.callsign?.slice(0, 3)] ?? item.callsign ?? 'Unknown flight'}</h2>
+				<p class="sub">{item.callsign ?? ''} · {specFor(item.type, item.category).name}</p>
+				<p class="phase"><span class="num">{arrivalNo ?? '·'}</span>{phase(item, arrivalNo)}</p>
+				<dl>
+					<div><dt>Altitude</dt><dd>{item.onGround ? 'Ground' : `${Math.round(item.alt ?? 0).toLocaleString()} ft`}</dd></div>
+					<div><dt>Speed</dt><dd>{Math.round(item.speed ?? 0)} kt</dd></div>
+					<div><dt>Registration</dt><dd>{item.reg ?? 'n/a'}</dd></div>
+				</dl>
+			{:else if selected.kind === 'trains'}
+				<div class="train-art" aria-hidden="true">{#each Array(item.cars) as _}<span></span>{/each}</div>
+				<h2>Metro {item.line} Line</h2>
+				<p class="sub">{item.cars}-car train, cars {item.id.replaceAll('-', ', ')}</p>
+				<p class="phase"><span class="num">{item.line}</span>{item.status === 'STOPPED_AT' ? 'Stopped at a station' : 'Between stations'}</p>
+			{:else}
+				<img class="still" src={`${item.image}?t=${cameraLoadedAt}`} alt={`Caltrans camera view: ${item.name}`} />
+				<h2>{item.name}</h2>
+				<p class="sub">Caltrans camera, still loaded {cameraLoadedAt}</p>
+			{/if}
+		</aside>
+	{/if}
+
+	{#if loading}
+		<div class="loader" role="status">
+			<svg viewBox="0 0 240 60" aria-hidden="true">
+				<line x1="10" y1="44" x2="230" y2="44" stroke="#1f2a44" stroke-width="10" />
+				<line x1="14" y1="44" x2="226" y2="44" stroke="#fbfaf6" stroke-width="1.5" stroke-dasharray="8 7" class="dashes" />
+				<g class="plane"><path d="M0 0h20l9-7h3l-4 7h8v2h-8l4 7h-3l-9-7H0z" fill="#fbfaf6" stroke="#1f2a44" stroke-width="1.2" transform="translate(4 33)" /></g>
+			</svg>
+			<p><b>Little LAX</b> is loading the airport</p>
+		</div>
+	{/if}
+</main>
 
 <style>
-	:global(body) {
-		margin: 0;
-	}
-	.map {
+	main {
 		position: fixed;
 		inset: 0;
+		overflow: hidden;
+	}
+	.map,
+	.overlay {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+	}
+	.overlay {
+		pointer-events: none;
+	}
+	.band {
+		position: absolute;
+		top: 12px;
+		left: 12px;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 8px 14px 8px 10px;
+		background: var(--navy);
+		color: var(--white);
+		box-shadow: 0 6px 18px rgb(31 42 68 / 0.25);
+	}
+	.band h1 {
+		margin: 0;
+		font-size: 1.05rem;
+		font-weight: 800;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+	}
+	.band p {
+		margin: 1px 0 0;
+		font-size: 0.75rem;
+		opacity: 0.85;
+	}
+	.status {
+		margin-left: 6px;
+		padding: 2px 7px;
+		font-size: 0.7rem;
+		font-weight: 800;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		background: var(--yellow);
+		color: var(--navy);
+	}
+	.status.off {
+		background: transparent;
+		color: var(--white);
+		outline: 1px solid var(--white);
+	}
+	.legend {
+		position: absolute;
+		left: 12px;
+		bottom: 12px;
+		width: min(330px, calc(100vw - 24px));
+		background: var(--white);
+		border: 2px solid var(--navy);
+		box-shadow: 0 6px 18px rgb(31 42 68 / 0.18);
+		font-size: 0.82rem;
+		line-height: 1.35;
+	}
+	.legend summary {
+		cursor: pointer;
+		padding: 8px 12px;
+		font-weight: 800;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		font-size: 0.75rem;
+		background: var(--yellow);
+	}
+	.legend ol {
+		margin: 0;
+		padding: 10px 12px 4px;
+		list-style: none;
+		counter-reset: step;
+		display: grid;
+		gap: 10px;
+	}
+	.legend li {
+		display: grid;
+		grid-template-columns: 22px 46px 1fr;
+		gap: 8px;
+		align-items: start;
+		counter-increment: step;
+	}
+	.legend li::before {
+		content: counter(step);
+		display: grid;
+		place-items: center;
+		width: 20px;
+		height: 20px;
+		border-radius: 50%;
+		background: var(--navy);
+		color: var(--white);
+		font-weight: 800;
+		font-size: 0.7rem;
+	}
+	.legend svg {
+		width: 46px;
+		height: 21px;
+	}
+	.credits {
+		margin: 6px 12px 10px;
+		font-size: 0.68rem;
+		color: var(--navy-soft);
+	}
+	.card {
+		position: absolute;
+		top: 12px;
+		right: 56px;
+		width: 300px;
+		padding: 14px 16px 16px;
+		background: var(--white);
+		border: 2px solid var(--navy);
+		box-shadow: 0 10px 28px rgb(31 42 68 / 0.25);
+		animation: slide 320ms cubic-bezier(0.16, 1, 0.3, 1);
+	}
+	@keyframes slide {
+		from {
+			transform: translateX(24px);
+			opacity: 0;
+		}
+	}
+	.close {
+		position: absolute;
+		top: 8px;
+		right: 8px;
+		width: 30px;
+		height: 30px;
+		display: grid;
+		place-items: center;
+		border: 0;
+		background: transparent;
+		color: var(--navy);
+		cursor: pointer;
+	}
+	.close svg {
+		width: 14px;
+		height: 14px;
+	}
+	.close:hover {
+		background: var(--ground);
+	}
+	.art {
+		width: 100%;
+		height: 150px;
+		display: block;
+		background: var(--ground);
+	}
+	.train-art {
+		display: flex;
+		gap: 4px;
+		padding: 34px 20px;
+		background: var(--ground);
+	}
+	.train-art span {
+		flex: 1;
+		height: 26px;
+		background: var(--yellow);
+		outline: 1.5px solid var(--navy);
+	}
+	.still {
+		width: 100%;
+		display: block;
+		aspect-ratio: 4 / 3;
+		object-fit: cover;
+		background: var(--ground);
+	}
+	.card h2 {
+		margin: 12px 0 2px;
+		font-size: 1.25rem;
+		font-weight: 800;
+		line-height: 1.15;
+		text-wrap: balance;
+	}
+	.sub {
+		margin: 0;
+		font-size: 0.8rem;
+		color: var(--navy-soft);
+	}
+	.phase {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin: 12px 0 0;
+		font-weight: 600;
+	}
+	.num {
+		display: grid;
+		place-items: center;
+		min-width: 22px;
+		height: 22px;
+		border-radius: 50%;
+		background: var(--red);
+		color: var(--white);
+		font-size: 0.72rem;
+		font-weight: 800;
+	}
+	dl {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 8px;
+		margin: 14px 0 0;
+		padding-top: 12px;
+		border-top: 2px solid var(--navy);
+	}
+	dt {
+		font-size: 0.65rem;
+		font-weight: 800;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--navy-soft);
+	}
+	dd {
+		margin: 2px 0 0;
+		font-weight: 600;
+	}
+	.loader {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-content: center;
+		justify-items: center;
+		gap: 8px;
+		background: var(--ground);
+	}
+	.loader svg {
+		width: 240px;
+	}
+	.loader p {
+		margin: 0;
+		font-size: 0.9rem;
+	}
+	.plane {
+		animation: takeoff 2.4s cubic-bezier(0.55, 0, 0.45, 1) infinite;
+	}
+	.dashes {
+		animation: roll 0.6s linear infinite;
+	}
+	@keyframes takeoff {
+		60% {
+			transform: translate(150px, 0);
+		}
+		100% {
+			transform: translate(210px, -30px) rotate(-12deg);
+			opacity: 0;
+		}
+	}
+	@keyframes roll {
+		to {
+			stroke-dashoffset: -15;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.plane,
+		.dashes,
+		.card {
+			animation: none;
+		}
+	}
+	:global(.maplibregl-ctrl-group) {
+		border-radius: 0;
+		border: 2px solid var(--navy);
+		box-shadow: none;
+	}
+	@media (max-width: 719px) {
+		.band p {
+			display: none;
+		}
+		.card {
+			top: auto;
+			right: 0;
+			bottom: 0;
+			left: 0;
+			width: auto;
+			border-width: 2px 0 0;
+			animation-name: rise;
+		}
+		@keyframes rise {
+			from {
+				transform: translateY(24px);
+				opacity: 0;
+			}
+		}
+		.art {
+			height: 120px;
+		}
 	}
 </style>
