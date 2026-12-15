@@ -3,6 +3,7 @@
 import type { Map as MapLibre } from 'maplibre-gl';
 import { silhouette, specFor } from './aircraft.ts';
 import type { State } from './live.ts';
+import type { Runway, Profile } from './detail.ts';
 
 export const INK = { ground: '#d5dde2', navy: '#1f2a44', white: '#fbfaf6', yellow: '#f2b705', red: '#d6402b' };
 export const LAX = { lon: -118.4081, lat: 33.9425 };
@@ -10,8 +11,9 @@ const M_LAT = 111_320;
 const M_LON = 92_300; // metres per degree of longitude at LAX
 const FREE_FLOW_MPH = 70;
 const JAM_MPH = 30; // segments below this get the red jam stripe
+export const DECKS_FROM = 16; // zoom where freeways switch from flat lines to 3D decks
 
-type Line = { id: string; pts: [number, number][]; cum: number[]; length: number; lanes: number };
+type Line = { id: string; pts: [number, number][]; cum: number[]; length: number; lanes: number; box: [number, number, number, number]; h?: number[] };
 type Feature = { properties: Record<string, any>; geometry: { type: string; coordinates: any } };
 export type Hit = { kind: 'aircraft' | 'trains' | 'cameras'; id: string };
 
@@ -27,10 +29,22 @@ export function laneWidth(z: number) {
 	}
 	return LANE_STOPS.at(-1)![1];
 }
+// Lanes when OSM has no count. Motorways are mapped one carriageway per way; other roads carry
+// both directions on one way unless tagged oneway.
+const DEFAULT_LANES: Record<string, number> = { motorway: 4, motorway_link: 1, trunk: 4, primary: 4, secondary: 4, tertiary: 2, residential: 2, unclassified: 2, living_street: 2 };
+const oneway = (p: Record<string, any>) => p.oneway === 'yes' || String(p.highway).startsWith('motorway');
+export const lanesOf = (p: Record<string, any>) =>
+	Number(p.lanes) || (DEFAULT_LANES[p.highway] ?? 1) / (p.oneway === 'yes' && !String(p.highway).startsWith('motorway') ? 2 : 1);
+const lanesExpression = [
+	'coalesce',
+	['to-number', ['get', 'lanes']],
+	['*', ['match', ['get', 'highway'], ...Object.entries(DEFAULT_LANES).flat(), 1], ['case', ['all', ['==', ['get', 'oneway'], 'yes'], ['!', ['in', 'motorway', ['get', 'highway']]]], 0.5, 1]]
+];
 // MapLibre only allows zoom at the top of an interpolate, so the lane count multiplies each stop.
-export const roadWidthExpression = (extra = 0) => [
+// `low` replaces the zoomed-out width, so side streets stay hairlines in the overview.
+export const roadWidthExpression = (extra = 0, low?: unknown) => [
 	'interpolate', ['exponential', 2], ['zoom'],
-	...LANE_STOPS.flatMap(([z, w]) => [z, ['+', ['*', ['coalesce', ['to-number', ['get', 'lanes']], 1], w], extra]]),
+	...LANE_STOPS.flatMap(([z, w], i) => [z, i === 0 && low !== undefined ? low : ['+', ['*', lanesExpression, w], extra]]),
 ];
 
 function line(id: string, pts: [number, number][], lanes: number): Line {
@@ -39,7 +53,8 @@ function line(id: string, pts: [number, number][], lanes: number): Line {
 		const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
 		cum.push(cum[i - 1] + Math.hypot((x1 - x0) * M_LON, (y1 - y0) * M_LAT));
 	}
-	return { id, pts, cum, length: cum.at(-1)!, lanes };
+	const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+	return { id, pts, cum, length: cum.at(-1)!, lanes, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
 }
 
 // Stable pseudo-random 0..1 so each car keeps its own gap.
@@ -89,11 +104,15 @@ function offsetLine(p: Path2D, pts: { x: number; y: number }[], off: number) {
 	}
 }
 
-export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Feature[], transit: Feature[]) {
+export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Feature[], transit: Feature[], runways: Runway[], profiles: Map<string, Profile>) {
 	const ctx = canvas.getContext('2d')!;
 	const freeways = roads
-		.filter((f) => f.properties.highway === 'motorway' || f.properties.highway === 'motorway_link')
-		.map((f) => line(f.properties.id, f.geometry.coordinates, Number(f.properties.lanes) || (f.properties.highway === 'motorway' ? 4 : 1)));
+		.filter((f) => profiles.has(f.properties.id))
+		.map((f) => ({ ...line(f.properties.id, profiles.get(f.properties.id)!.pts, lanesOf(f.properties)), h: profiles.get(f.properties.id)!.h }));
+	// Streets carry cars close up only. Two-way streets put the first half of their lanes against the way's direction.
+	const streets = roads
+		.filter((f) => f.geometry.type === 'LineString' && f.properties.highway in DEFAULT_LANES && !String(f.properties.highway).startsWith('motorway'))
+		.map((f) => ({ ...line(f.properties.id, f.geometry.coordinates, Math.max(1, Math.round(lanesOf(f.properties)))), twoWay: !oneway(f.properties), highway: f.properties.highway as string }));
 	const rails = transit.filter((f) => f.geometry.type === 'LineString').map((f) => line(f.properties.id, f.geometry.coordinates, 1));
 	const stations = transit.filter((f) => f.geometry.type === 'Point');
 	const shields = ['I 405', 'I 105'].map((ref) => {
@@ -137,34 +156,76 @@ export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Fea
 		const proj = (lon: number, lat: number) => map.project([lon, lat]);
 		const onScreen = (x: number, y: number, pad = 60) => x > -pad && y > -pad && x < w + pad && y < h + pad;
 
-		// Freeways: lane markings when close, a red jam stripe at any zoom, and every vehicle in every lane.
+		// Runway designators painted flat on the runway, read the right way up by a landing pilot.
+		if (z >= 14) {
+			ctx.fillStyle = INK.white;
+			ctx.textAlign = 'center';
+			ctx.textBaseline = 'middle';
+			ctx.font = '700 25px Archivo, sans-serif'; // numerals about 18 m tall, as painted
+			for (const { ends, names } of runways)
+				for (const [k, [a, b]] of [[0, ends], [1, [ends[1], ends[0]]]] as const) {
+					const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+					const u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+					const name = names[k];
+					for (const [d, text] of [[118, name.slice(0, 2)], [92, name.slice(2)]] as const) {
+						if (!text) continue;
+						const c = [a[0] + u[0] * d, a[1] + u[1] * d];
+						const ll = (x: number, y: number) => proj(LAX.lon + x / M_LON, LAX.lat + y / M_LAT);
+						const o = ll(c[0], c[1]);
+						if (!onScreen(o.x, o.y, 200)) continue;
+						const r = ll(c[0] + u[1], c[1] - u[0]), f = ll(c[0] + u[0], c[1] + u[1]); // one metre right, one metre ahead
+						ctx.save();
+						ctx.transform(r.x - o.x, r.y - o.y, o.x - f.x, o.y - f.y, o.x, o.y);
+						ctx.fillText(text, 0, 0);
+						ctx.restore();
+					}
+				}
+		}
+
+		// Roads: lane markings when close, a red jam stripe on freeways at any zoom, and every vehicle in every lane.
 		const lw = laneWidth(z);
 		const detailed = lw >= 2.6;
 		const t = now / 1000;
+		const view = map.getBounds();
 		const bodies = VEHICLE_COLORS.map(() => new Path2D());
 		const glass = new Path2D();
 		const lanesDash = new Path2D(), edgeYellow = new Path2D(), edgeWhite = new Path2D(), jam = new Path2D();
-		for (const f of freeways) {
-			const seg = state.freewaySegments?.[f.id];
-			if (f.length < 1) continue;
+		const roadsNow = detailed ? [...freeways, ...streets] : freeways;
+		for (const f of roadsNow) {
+			if (f.length < 1 || f.box[2] < view.getWest() || f.box[0] > view.getEast() || f.box[3] < view.getSouth() || f.box[1] > view.getNorth()) continue;
+			const street = 'twoWay' in f ? f : null;
+			const seg = street ? state.streetSegments?.[f.id] : state.freewaySegments?.[f.id];
 			const sp = f.pts.map(([lon, lat]) => proj(lon, lat));
-			if (!sp.some((p) => onScreen(p.x, p.y))) continue;
-			const half = (f.lanes * lw) / 2;
-			if (detailed) {
-				for (let l = 1; l < f.lanes; l++) offsetLine(lanesDash, sp, -half + l * lw);
-				offsetLine(edgeYellow, sp, -half + 0.8); // US freeways: yellow on the left edge, white on the right
-				offsetLine(edgeWhite, sp, half - 0.8);
+			if (f.h && z >= DECKS_FROM) {
+				// Ride on the 3D deck: lift by its height, scaled by this spot's perspective.
+				const e = proj(f.pts[0][0] + 10 / M_LON, f.pts[0][1]);
+				const up = (Math.hypot(e.x - sp[0].x, e.y - sp[0].y) / 10) * Math.sin(pitch);
+				sp.forEach((q, i) => (q.y -= (f.h![i] + 0.3) * up));
 			}
-			if (!seg) continue;
-			const mph = seg.speed as number;
-			if (mph < JAM_MPH) {
+			const half = (f.lanes * lw) / 2;
+			const back = street?.twoWay ? Math.floor(f.lanes / 2) : 0; // lanes running against the way
+			if (detailed) {
+				for (let l = 1; l < f.lanes; l++) if (l !== back) offsetLine(lanesDash, sp, -half + l * lw);
+				if (back) offsetLine(edgeYellow, sp, -half + back * lw); // centre line between directions
+				else if (!street) {
+					offsetLine(edgeYellow, sp, -half + 0.8); // US freeways: yellow on the left edge, white on the right
+					offsetLine(edgeWhite, sp, half - 0.8);
+				}
+			}
+			// Street speeds are estimates against the limit; residential streets just get light traffic.
+			const limit = (seg?.limit as number) ?? 25;
+			const mph = street ? (seg ? FREE_FLOW_MPH * ((seg.speed as number) / limit) : FREE_FLOW_MPH) : (seg?.speed as number);
+			if (mph === undefined) continue;
+			if (!street && mph < JAM_MPH) {
 				offsetLine(jam, sp, -half - 1.5);
 				offsetLine(jam, sp, half + 1.5);
 			}
-			const perLane = Math.max(1, Math.round((density(mph) * f.length) / 1000));
+			const perLane = Math.max(1, Math.round(((street ? (seg ? 0.35 : 0.08) : 1) * density(mph) * f.length) / 1000));
+			const drive = street ? Math.min(limit, 40) * (seg ? (seg.speed as number) / limit : 1) : mph;
 			for (let lane = 0; lane < f.lanes; lane++) {
 				const off = (lane - (f.lanes - 1) / 2) * lw;
-				const v = mph * 0.447 * (1 + 0.05 * (f.lanes - 1 - lane)); // inside lanes a touch faster
+				const dirn = lane < back ? -1 : 1;
+				const v = drive * 0.447 * (1 + 0.05 * (f.lanes - 1 - lane)) * dirn; // inside lanes a touch faster
 				for (let i = 0; i < perLane; i++) {
 					const kind = vehicleKind(jitter(i + 17, lane + f.lanes * 31));
 					const s = ((((i + jitter(i, lane) * 0.7) / perLane) * f.length + v * t) % f.length + f.length) % f.length;
@@ -173,8 +234,8 @@ export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Fea
 					const a = sp[k - 1], b = sp[k];
 					const frac = (s - f.cum[k - 1]) / (f.cum[k] - f.cum[k - 1] || 1);
 					const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
-					const ux = dx / len, uy = dy / len;
-					const x = a.x + dx * frac - uy * off, y = a.y + dy * frac + ux * off;
+					const ux = (dx / len) * dirn, uy = (dy / len) * dirn;
+					const x = a.x + dx * frac - (dy / len) * off, y = a.y + dy * frac + (dx / len) * off;
 					const L = Math.max(kind.length * pxPerM, lw * (kind.length > 6 ? 2.6 : 1.4)), W = lw * 0.62;
 					const color = kind.color < 0 ? Math.floor(jitter(i, lane + 7) * 4) : kind.color;
 					if (kind.semi && detailed) {

@@ -7,7 +7,8 @@
 	import mark from '#lib/assets/favicon.svg';
 	import { PUBLIC_BACKEND_URL } from '$app/env/public';
 	import { connect, type State, type Item } from '#lib/live.ts';
-	import { createScene, arrivalOrder, roadWidthExpression, INK, type Hit } from '#lib/scene.ts';
+	import { createScene, arrivalOrder, roadWidthExpression, lanesOf, DECKS_FROM, INK, type Hit } from '#lib/scene.ts';
+	import { runways as findRunways, runwayPaint, trees, parkedCars, rooftops, freewayProfiles, freewayDecks, tintBuildings } from '#lib/detail.ts';
 	import { silhouette, specFor, AIRLINES } from '#lib/aircraft.ts';
 
 	let container: HTMLDivElement;
@@ -135,6 +136,7 @@
 			const [airfield, roads, buildings, transit, land] = await Promise.all(['airfield', 'roads', 'buildings', 'transit', 'land'].map(geo));
 			map.addSource('airfield', { type: 'geojson', data: airfield });
 			map.addSource('roads', { type: 'geojson', data: roads, promoteId: 'id' });
+			tintBuildings(buildings.features);
 			map.addSource('buildings', { type: 'geojson', data: buildings });
 			map.addSource('transit', { type: 'geojson', data: transit });
 			map.addSource('land', { type: 'geojson', data: land });
@@ -142,7 +144,14 @@
 			const isPoly: maplibregl.ExpressionSpecification = ['==', ['geometry-type'], 'Polygon'];
 			const is = (k: string, v: string | string[]): maplibregl.ExpressionSpecification => ['match', ['get', k], v, true, false];
 			// A true width in metres when zoomed in, never thinner than `min` pixels zoomed out.
-			const metres = (m: number, min: number): maplibregl.ExpressionSpecification => ['interpolate', ['exponential', 2], ['zoom'], 12, min, 15, Math.max(m / 4, min), 18, m * 2.7];
+			const metres = (m: number, min: number): maplibregl.ExpressionSpecification => ['interpolate', ['exponential', 2], ['zoom'], 12, min, 15, Math.max(m / 4, min), 20, m * 8.06];
+			const collection = (features: object[]) => ({ type: 'FeatureCollection', features }) as maplibregl.GeoJSONSourceSpecification['data'];
+			const rw = findRunways(airfield.features);
+			const profiles = freewayProfiles(roads.features);
+			const extrude = (id: string, data: object[], minzoom: number, color: maplibregl.DataDrivenPropertyValueSpecification<string>, base: string | number, top: string) => {
+				map.addSource(id, { type: 'geojson', data: collection(data) });
+				map.addLayer({ id, type: 'fill-extrusion', source: id, minzoom, paint: { 'fill-extrusion-color': color, 'fill-extrusion-base': typeof base === 'number' ? base : ['get', base], 'fill-extrusion-height': ['get', top], 'fill-extrusion-vertical-gradient': true } });
+			};
 			const freeway = is('highway', ['motorway', 'motorway_link']);
 			const isLine: maplibregl.ExpressionSpecification = ['==', ['geometry-type'], 'LineString'];
 
@@ -157,38 +166,48 @@
 			map.addLayer({ id: 'taxiways', type: 'line', source: 'airfield', filter: is('aeroway', 'taxiway'), layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#b9c3c9', 'line-width': metres(23, 1.5) } });
 			map.addLayer({ id: 'taxi-lines', type: 'line', source: 'airfield', filter: is('aeroway', 'taxiway'), minzoom: 14.5, paint: { 'line-color': INK.yellow, 'line-width': 1 } });
 			map.addLayer({ id: 'runways', type: 'line', source: 'airfield', filter: is('aeroway', 'runway'), paint: { 'line-color': INK.navy, 'line-width': metres(46, 5) } });
-			map.addLayer({ id: 'runway-lines', type: 'line', source: 'airfield', filter: is('aeroway', 'runway'), paint: { 'line-color': INK.white, 'line-width': 1, 'line-dasharray': [6, 6] } });
+			map.addLayer({ id: 'runway-lines', type: 'line', source: 'airfield', filter: is('aeroway', 'runway'), maxzoom: 14, paint: { 'line-color': INK.white, 'line-width': 1, 'line-dasharray': [6, 6] } });
+			map.addSource('runway-paint', { type: 'geojson', data: collection(runwayPaint(rw)) });
+			map.addLayer({ id: 'runway-paint', type: 'fill', source: 'runway-paint', minzoom: 14, paint: { 'fill-color': INK.white } });
 			map.addLayer({ id: 'gates', type: 'circle', source: 'airfield', filter: ['==', ['geometry-type'], 'Point'], minzoom: 15.5, paint: { 'circle-radius': 2, 'circle-color': INK.navy } });
 
 			const bridge: maplibregl.ExpressionSpecification = ['has', 'bridge'];
 			map.addLayer({ id: 'service', type: 'line', source: 'roads', filter: is('highway', 'service'), minzoom: 14, paint: { 'line-color': '#c4ccd1', 'line-width': 1.2 } });
-			map.addLayer({ id: 'streets', type: 'line', source: 'roads', filter: ['all', ['!', freeway], ['!', is('highway', 'service')]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#c4ccd1', 'line-width': ['match', ['get', 'highway'], ['primary', 'trunk'], 3, 'secondary', 2.2, 1.5] } });
-			map.addLayer({ id: 'street-jams', type: 'line', source: 'roads', filter: ['all', ['!', freeway], ['!', is('highway', 'service')]], paint: { 'line-color': INK.red, 'line-opacity': STREET_JAM, 'line-width': 2.2, 'line-dasharray': [2, 1.5] } });
+			const street: maplibregl.FilterSpecification = ['all', ['!', freeway], ['!', is('highway', 'service')]];
+			const overview = ['match', ['get', 'highway'], ['primary', 'trunk'], 2.6, 'secondary', 2, 'tertiary', 1.4, 0.7];
+			map.addLayer({ id: 'sidewalks', type: 'line', source: 'roads', filter: street, minzoom: 15, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': INK.white, 'line-width': roadWidthExpression(5, overview) as maplibregl.ExpressionSpecification } });
+			map.addLayer({ id: 'streets', type: 'line', source: 'roads', filter: street, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['interpolate', ['linear'], ['zoom'], 14, '#c4ccd1', 16, '#a7b1b8'], 'line-width': roadWidthExpression(0, overview) as maplibregl.ExpressionSpecification } });
+			map.addLayer({ id: 'street-jams', type: 'line', source: 'roads', filter: street, maxzoom: DECKS_FROM, paint: { 'line-color': INK.red, 'line-opacity': STREET_JAM, 'line-width': 2.2, 'line-dasharray': [2, 1.5] } });
 			// Ground-level freeway first, then overpasses with a shadow so they read as lifted.
 			const levels: [string, maplibregl.ExpressionSpecification][] = [['', ['!', bridge]], ['-bridge', bridge]];
 			for (const [suffix, level] of levels) {
 				const filter: maplibregl.FilterSpecification = ['all', freeway, level];
 				if (suffix)
-					map.addLayer({ id: 'overpass-shadow', type: 'line', source: 'roads', filter, paint: { 'line-color': INK.navy, 'line-opacity': 0.18, 'line-blur': 2, 'line-translate': [3, 4], 'line-width': roadWidthExpression(4) as maplibregl.ExpressionSpecification } });
-				map.addLayer({ id: `freeway-edge${suffix}`, type: 'line', source: 'roads', filter, layout: { 'line-join': 'round' }, paint: { 'line-color': INK.navy, 'line-width': roadWidthExpression(2) as maplibregl.ExpressionSpecification } });
-				map.addLayer({ id: `freeway${suffix}`, type: 'line', source: 'roads', filter, layout: { 'line-join': 'round' }, paint: { 'line-color': '#9da8b0', 'line-width': roadWidthExpression() as maplibregl.ExpressionSpecification } });
+					map.addLayer({ id: 'overpass-shadow', type: 'line', source: 'roads', filter, maxzoom: DECKS_FROM, paint: { 'line-color': INK.navy, 'line-opacity': 0.18, 'line-blur': 2, 'line-translate': [3, 4], 'line-width': roadWidthExpression(4) as maplibregl.ExpressionSpecification } });
+				map.addLayer({ id: `freeway-edge${suffix}`, type: 'line', source: 'roads', filter, maxzoom: DECKS_FROM, layout: { 'line-join': 'round' }, paint: { 'line-color': INK.navy, 'line-width': roadWidthExpression(2) as maplibregl.ExpressionSpecification } });
+				map.addLayer({ id: `freeway${suffix}`, type: 'line', source: 'roads', filter, maxzoom: DECKS_FROM, layout: { 'line-join': 'round' }, paint: { 'line-color': '#9da8b0', 'line-width': roadWidthExpression() as maplibregl.ExpressionSpecification } });
 			}
 
 			map.addLayer({ id: 'rail', type: 'line', source: 'transit', filter: isLine, paint: { 'line-color': INK.navy, 'line-width': 3 } });
 			map.addLayer({ id: 'rail-ties', type: 'line', source: 'transit', filter: isLine, paint: { 'line-color': INK.ground, 'line-width': 1, 'line-dasharray': [1, 1] } });
 
+			extrude('trees', trees(land.features, roads.features), 14.5, ['match', ['get', 'kind'], 'trunk', '#7d6a58', 'palm', '#6f8f6b', '#8db08f'], 'base', 'top');
+			extrude('parked-cars', parkedCars(land.features), 15, ['get', 'c'], 0, 'h');
 			map.addLayer({
 				id: 'buildings',
 				type: 'fill-extrusion',
 				source: 'buildings',
 				paint: {
-					'fill-extrusion-color': ['match', ['get', 'building'], ['terminal', 'transportation', 'hangar'], INK.white, '#eceeec'],
+					'fill-extrusion-color': ['match', ['get', 'building'], ['terminal', 'transportation', 'hangar'], INK.white, ['get', 'tint']],
 					'fill-extrusion-height': ['coalesce', ['to-number', ['get', 'height']], 6],
 					'fill-extrusion-vertical-gradient': true
 				}
 			});
 
-			const scene = createScene(map, overlay, roads.features, transit.features);
+			extrude('rooftops', rooftops(buildings.features), 15, '#dcdfdd', 'base', 'top');
+			extrude('freeway-decks', freewayDecks(roads.features, profiles, lanesOf), DECKS_FROM, ['match', ['get', 'kind'], 'deck', '#b3bbc1', 'column', '#98a2a9', INK.white], 'base', 'top');
+
+			const scene = createScene(map, overlay, roads.features, transit.features, rw, profiles);
 			map.on('click', (e) => {
 				selected = scene.pick(e.point.x, e.point.y);
 				if (selected?.kind === 'cameras') cameraLoadedAt = new Date().toLocaleTimeString();
