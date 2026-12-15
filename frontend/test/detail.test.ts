@@ -40,3 +40,14 @@ test('overpasses are lifted and their approaches ramp down to the ground', async
 	assert.ok(ramped.length > 10, 'some ground ways climb');
 	for (const p of prof.values()) for (let i = 1; i < p.h.length; i++) assert.ok(Math.abs(p.h[i] - p.h[i - 1]) < 13.5, 'no cliff steeper than one step between levels');
 });
+
+test('airfield extras land where they should', async () => {
+	const { gates, holdShorts, ocean } = await import('../src/lib/detail.ts');
+	const air = geo('airfield');
+	const g = gates(air, geo('buildings'));
+	assert.ok(g.bridges.length > 50, `${g.bridges.length} bridge parts`);
+	assert.ok(holdShorts(runways(air), air).length > 40);
+	const sea = ocean(geo('land'))[0];
+	assert.ok(sea && inside([-10_000, 0], sea.geometry.coordinates[0].map(([lon, lat]: number[]) => [(lon + 118.4081) * 92_300, (lat - 33.9425) * 111_320])), 'open water west of LAX');
+	assert.ok(!inside([0, 0], sea.geometry.coordinates[0].map(([lon, lat]: number[]) => [(lon + 118.4081) * 92_300, (lat - 33.9425) * 111_320])), 'LAX is dry');
+});

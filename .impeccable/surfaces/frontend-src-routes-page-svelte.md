@@ -17,7 +17,7 @@ Constraints: no dashboard look, no Google Maps look, no tinySFO copy; street spe
 
 THESIS: The district drawn as one airline safety card plate: every machine in its exact shape, explained by pictures and numbers instead of panels. Refuses the dark flight-tracker map with glowing dots.
 
-OWN-WORLD: Coated card gray ground, navy line ink, card white for aircraft and buildings, safety yellow for trains and taxi lines, signal red held back for congestion and the selected thing. Fills print slightly off-register from their navy outline. Circled navy numerals and a navy header band set in a hard grotesque. Measured things are solid, estimates dashed.
+OWN-WORLD: Coated card gray ground, navy line ink, card white for aircraft and buildings, safety yellow for trains and taxi lines, signal red held back for congestion and the selected thing. Fills print slightly off-register from their navy outline. Circled navy numerals and a navy header band set in a hard grotesque. Measured things are solid, estimates dashed. Close up the ground carries one added muted ink, a tree and grass green, and the Pacific prints in the water texture; walls are a flat pale navy tint under card-white roof caps, never soft-shaded.
 
 STORY: The visitor sees the whole district at once, reads which freeway lanes are packed with cars, spots the numbered arrivals on final, taps a plane to get its card panel, and stays.
 

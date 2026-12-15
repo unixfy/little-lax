@@ -8,7 +8,7 @@
 	import { PUBLIC_BACKEND_URL } from '$app/env/public';
 	import { connect, type State, type Item } from '#lib/live.ts';
 	import { createScene, arrivalOrder, roadWidthExpression, lanesOf, DECKS_FROM, INK, type Hit } from '#lib/scene.ts';
-	import { runways as findRunways, runwayPaint, trees, parkedCars, rooftops, freewayProfiles, freewayDecks, tintBuildings } from '#lib/detail.ts';
+	import { runways as findRunways, runwayPaint, trees, parkedCars, rooftops, freewayProfiles, freewayDecks, tintBuildings, ocean, gates, holdShorts } from '#lib/detail.ts';
 	import { silhouette, specFor, AIRLINES } from '#lib/aircraft.ts';
 
 	let container: HTMLDivElement;
@@ -114,15 +114,15 @@
 			container,
 			style: {
 				version: 8,
-				// Low raking light so building walls shade like an offset-printed isometric plate.
-				light: { anchor: 'viewport', color: '#ffffff', intensity: 0.55, position: [1.4, 200, 35] },
+				// Light from nearly overhead, so walls print as one flat tint instead of a soft gradient.
+				light: { anchor: 'viewport', color: '#ffffff', intensity: 0.3, position: [1.15, 210, 20] },
 				sources: {},
 				layers: [{ id: 'ground', type: 'background', paint: { 'background-color': INK.ground } }]
 			},
 			hash: true, // the camera lives in the URL, so a view can be shared
-			center: wide ? [-118.397, 33.943] : [-118.389, 33.945], // phones: keep the 405 in frame
-			zoom: wide ? 13.3 : 12.4,
-			pitch: 48,
+			center: wide ? [-118.397, 33.943] : [-118.389, 33.943], // phones: keep the 405 in frame
+			zoom: wide ? 13.3 : 12.7,
+			pitch: wide ? 48 : 40, // flatter on phones so the district fills the tall screen
 			bearing: -12,
 			minZoom: 11.5,
 			maxZoom: 18.5,
@@ -134,6 +134,7 @@
 		map.on('load', async () => {
 			const geo = (name: string) => fetch(`${backend}/geo/${name}.geojson`).then((r) => r.json());
 			const [airfield, roads, buildings, transit, land] = await Promise.all(['airfield', 'roads', 'buildings', 'transit', 'land'].map(geo));
+			land.features.push(...ocean(land.features));
 			map.addSource('airfield', { type: 'geojson', data: airfield });
 			map.addSource('roads', { type: 'geojson', data: roads, promoteId: 'id' });
 			tintBuildings(buildings.features);
@@ -150,7 +151,7 @@
 			const profiles = freewayProfiles(roads.features);
 			const extrude = (id: string, data: object[], minzoom: number, color: maplibregl.DataDrivenPropertyValueSpecification<string>, base: string | number, top: string) => {
 				map.addSource(id, { type: 'geojson', data: collection(data) });
-				map.addLayer({ id, type: 'fill-extrusion', source: id, minzoom, paint: { 'fill-extrusion-color': color, 'fill-extrusion-base': typeof base === 'number' ? base : ['get', base], 'fill-extrusion-height': ['get', top], 'fill-extrusion-vertical-gradient': true } });
+				map.addLayer({ id, type: 'fill-extrusion', source: id, minzoom, paint: { 'fill-extrusion-color': color, 'fill-extrusion-base': typeof base === 'number' ? base : ['get', base], 'fill-extrusion-height': ['get', top], 'fill-extrusion-vertical-gradient': false } });
 			};
 			const freeway = is('highway', ['motorway', 'motorway_link']);
 			const isLine: maplibregl.ExpressionSpecification = ['==', ['geometry-type'], 'LineString'];
@@ -169,6 +170,12 @@
 			map.addLayer({ id: 'runway-lines', type: 'line', source: 'airfield', filter: is('aeroway', 'runway'), maxzoom: 14, paint: { 'line-color': INK.white, 'line-width': 1, 'line-dasharray': [6, 6] } });
 			map.addSource('runway-paint', { type: 'geojson', data: collection(runwayPaint(rw)) });
 			map.addLayer({ id: 'runway-paint', type: 'fill', source: 'runway-paint', minzoom: 14, paint: { 'fill-color': INK.white } });
+			const stands = gates(airfield.features, buildings.features);
+			map.addSource('yellow-paint', { type: 'geojson', data: collection([...holdShorts(rw, airfield.features), ...stands.leadIns]) });
+			map.addLayer({ id: 'yellow-paint', type: 'fill', source: 'yellow-paint', minzoom: 15, paint: { 'fill-color': INK.yellow } });
+			// Where the data ends: a dashed trim line, like the cut mark on a printed card.
+			map.addSource('trim', { type: 'geojson', data: collection([{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[-118.45, 33.9], [-118.36, 33.9], [-118.36, 33.97], [-118.45, 33.97], [-118.45, 33.9]] } }]) });
+			map.addLayer({ id: 'trim', type: 'line', source: 'trim', paint: { 'line-color': INK.navy, 'line-width': 1.2, 'line-dasharray': [6, 4], 'line-opacity': 0.6 } });
 			map.addLayer({ id: 'gates', type: 'circle', source: 'airfield', filter: ['==', ['geometry-type'], 'Point'], minzoom: 15.5, paint: { 'circle-radius': 2, 'circle-color': INK.navy } });
 
 			const bridge: maplibregl.ExpressionSpecification = ['has', 'bridge'];
@@ -177,6 +184,7 @@
 			const overview = ['match', ['get', 'highway'], ['primary', 'trunk'], 2.6, 'secondary', 2, 'tertiary', 1.4, 0.7];
 			map.addLayer({ id: 'sidewalks', type: 'line', source: 'roads', filter: street, minzoom: 15, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': INK.white, 'line-width': roadWidthExpression(5, overview) as maplibregl.ExpressionSpecification } });
 			map.addLayer({ id: 'streets', type: 'line', source: 'roads', filter: street, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['interpolate', ['linear'], ['zoom'], 14, '#c4ccd1', 16, '#a7b1b8'], 'line-width': roadWidthExpression(0, overview) as maplibregl.ExpressionSpecification } });
+			map.addLayer({ id: 'street-centre', type: 'line', source: 'roads', minzoom: DECKS_FROM, filter: ['all', street, ['!=', ['get', 'oneway'], 'yes']], paint: { 'line-color': INK.yellow, 'line-width': 1 } });
 			map.addLayer({ id: 'street-jams', type: 'line', source: 'roads', filter: street, maxzoom: DECKS_FROM, paint: { 'line-color': INK.red, 'line-opacity': STREET_JAM, 'line-width': 2.2, 'line-dasharray': [2, 1.5] } });
 			// Ground-level freeway first, then overpasses with a shadow so they read as lifted.
 			const levels: [string, maplibregl.ExpressionSpecification][] = [['', ['!', bridge]], ['-bridge', bridge]];
@@ -191,23 +199,39 @@
 			map.addLayer({ id: 'rail', type: 'line', source: 'transit', filter: isLine, paint: { 'line-color': INK.navy, 'line-width': 3 } });
 			map.addLayer({ id: 'rail-ties', type: 'line', source: 'transit', filter: isLine, paint: { 'line-color': INK.ground, 'line-width': 1, 'line-dasharray': [1, 1] } });
 
-			extrude('trees', trees(land.features, roads.features), 14.5, ['match', ['get', 'kind'], 'trunk', '#7d6a58', 'palm', '#6f8f6b', '#8db08f'], 'base', 'top');
+			extrude('trees', trees(land.features, roads.features), 14.5, ['match', ['get', 'kind'], 'trunk', '#4a5670', 'palm', '#6f8f6b', '#8db08f'], 'base', 'top'); // tree green: the one ink added to the card's set, on purpose
 			extrude('parked-cars', parkedCars(land.features), 15, ['get', 'c'], 0, 'h');
+			const height: maplibregl.ExpressionSpecification = ['coalesce', ['to-number', ['get', 'height']], 6];
 			map.addLayer({
 				id: 'buildings',
 				type: 'fill-extrusion',
 				source: 'buildings',
 				paint: {
-					'fill-extrusion-color': ['match', ['get', 'building'], ['terminal', 'transportation', 'hangar'], INK.white, ['get', 'tint']],
-					'fill-extrusion-height': ['coalesce', ['to-number', ['get', 'height']], 6],
-					'fill-extrusion-vertical-gradient': true
+					'fill-extrusion-color': '#c5ccd6', // walls: one pale navy tint
+					'fill-extrusion-height': height,
+					'fill-extrusion-vertical-gradient': false
+				}
+			});
+			// Roof caps in card white, printed a touch off-register from the walls.
+			map.addLayer({
+				id: 'roofs',
+				type: 'fill-extrusion',
+				source: 'buildings',
+				minzoom: 14.5,
+				paint: {
+					'fill-extrusion-color': ['get', 'tint'],
+					'fill-extrusion-base': height,
+					'fill-extrusion-height': ['+', height, 0.3],
+					'fill-extrusion-translate': [1.2, -1.2],
+					'fill-extrusion-vertical-gradient': false
 				}
 			});
 
 			extrude('rooftops', rooftops(buildings.features), 15, '#dcdfdd', 'base', 'top');
+			extrude('jet-bridges', stands.bridges, 15, '#c5ccd6', 'base', 'top');
 			extrude('freeway-decks', freewayDecks(roads.features, profiles, lanesOf), DECKS_FROM, ['match', ['get', 'kind'], 'deck', '#b3bbc1', 'column', '#98a2a9', INK.white], 'base', 'top');
 
-			const scene = createScene(map, overlay, roads.features, transit.features, rw, profiles);
+			const scene = createScene(map, overlay, roads.features, transit.features, rw, profiles, airfield.features);
 			map.on('click', (e) => {
 				selected = scene.pick(e.point.x, e.point.y);
 				if (selected?.kind === 'cameras') cameraLoadedAt = new Date().toLocaleTimeString();
@@ -268,7 +292,7 @@
 		<ol>
 			<li>
 				<svg viewBox="0 0 44 20" aria-hidden="true"><rect x="0" y="2" width="44" height="16" fill="#9da8b0" stroke="#1f2a44" /><line x1="0" y1="18.5" x2="44" y2="18.5" stroke="#d6402b" stroke-width="2" /><line x1="0" y1="10" x2="44" y2="10" stroke="#fbfaf6" stroke-width=".8" stroke-dasharray="2 3" /><g stroke="#1f2a44" stroke-width=".8"><rect x="4" y="5" width="7" height="3.5" fill="#fbfaf6" /><rect x="22" y="5" width="12" height="3.5" fill="#fbfaf6" /><rect x="3" y="12" width="6" height="3.5" fill="#c3c9cf" /><rect x="10" y="12" width="6" height="3.5" fill="#1f2a44" /><rect x="17" y="12" width="6" height="3.5" fill="#f2b705" /><rect x="24" y="12" width="6" height="3.5" fill="#fbfaf6" /><rect x="31" y="12" width="6" height="3.5" fill="#7d8796" /></g></svg>
-				<span><b>Every vehicle is drawn.</b> Freeway lanes fill up as traffic slows, from live Caltrans detectors. A red edge marks a jam.</span>
+				<span><b>Freeway cars</b> are drawn from live Caltrans detector speeds: the slower the traffic, the more packed the lanes. A red edge marks a jam.</span>
 			</li>
 			<li>
 				<svg viewBox="0 0 44 20" aria-hidden="true"><line x1="2" y1="10" x2="42" y2="10" stroke="#c4ccd1" stroke-width="4" /><line x1="2" y1="10" x2="42" y2="10" stroke="#d6402b" stroke-width="2.5" stroke-dasharray="5 4" /></svg>
@@ -295,7 +319,7 @@
 				<canvas class="art" bind:this={cardArt} aria-hidden="true"></canvas>
 				<h2>{AIRLINES[item.callsign?.slice(0, 3)] ?? item.callsign ?? 'Unknown flight'}</h2>
 				<p class="sub">{item.callsign ?? ''} · {specFor(item.type, item.category).name}</p>
-				<p class="phase"><span class="num">{arrivalNo ?? '·'}</span>{phase(item, arrivalNo)}</p>
+				<p class="phase">{#if arrivalNo}<span class="num">{arrivalNo}</span>{/if}{phase(item, arrivalNo)}</p>
 				<dl>
 					<div><dt>Altitude</dt><dd>{item.onGround ? 'Ground' : `${Math.round(item.alt ?? 0).toLocaleString()} ft`}</dd></div>
 					<div><dt>Speed</dt><dd>{Math.round(item.speed ?? 0)} kt</dd></div>

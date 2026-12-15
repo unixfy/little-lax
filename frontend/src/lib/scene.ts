@@ -69,11 +69,11 @@ export function density(mph: number) {
 }
 
 // Vehicle mix on LA freeways (share, length in metres, colour index or -1 for a random car colour).
-export const VEHICLE_COLORS = [INK.white, '#c3c9cf', '#7d8796', INK.navy, INK.yellow];
+export const VEHICLE_COLORS = [INK.white, '#c3c9cf', '#7d8796', INK.navy]; // red and yellow stay reserved for jams and trains
 const MIX = [
 	{ share: 0.72, length: 4.6, color: -1 },
 	{ share: 0.12, length: 5.6, color: -1 }, // pickups and SUVs
-	{ share: 0.03, length: 4.8, color: 4 }, // taxis and rideshare airport runs
+	{ share: 0.03, length: 4.8, color: 0 }, // rideshare airport runs
 	{ share: 0.06, length: 8.5, color: 0 }, // box trucks
 	{ share: 0.05, length: 19, color: 3, semi: true },
 	{ share: 0.02, length: 12, color: 0 } // shuttle buses
@@ -104,8 +104,9 @@ function offsetLine(p: Path2D, pts: { x: number; y: number }[], off: number) {
 	}
 }
 
-export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Feature[], transit: Feature[], runways: Runway[], profiles: Map<string, Profile>) {
+export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Feature[], transit: Feature[], runways: Runway[], profiles: Map<string, Profile>, airfield: Feature[]) {
 	const ctx = canvas.getContext('2d')!;
+	const gatePts = airfield.filter((f) => f.properties.aeroway === 'gate' && f.properties.ref).map((f) => ({ lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], ref: String(f.properties.ref) }));
 	const freeways = roads
 		.filter((f) => profiles.has(f.properties.id))
 		.map((f) => ({ ...line(f.properties.id, profiles.get(f.properties.id)!.pts, lanesOf(f.properties)), h: profiles.get(f.properties.id)!.h }));
@@ -115,6 +116,7 @@ export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Fea
 		.map((f) => ({ ...line(f.properties.id, f.geometry.coordinates, Math.max(1, Math.round(lanesOf(f.properties)))), twoWay: !oneway(f.properties), highway: f.properties.highway as string }));
 	const rails = transit.filter((f) => f.geometry.type === 'LineString').map((f) => line(f.properties.id, f.geometry.coordinates, 1));
 	const stations = transit.filter((f) => f.geometry.type === 'Point');
+	const freewayPts = freeways.flatMap((f) => f.pts);
 	const shields = ['I 405', 'I 105'].map((ref) => {
 		const way = freeways.filter((w) => roads.find((f) => f.properties.id === w.id)?.properties.ref === ref).sort((a, b) => b.length - a.length)[0];
 		return { num: ref.slice(2), at: way?.pts[Math.floor(way.pts.length / 2)] };
@@ -188,6 +190,8 @@ export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Fea
 		const t = now / 1000;
 		const view = map.getBounds();
 		const bodies = VEHICLE_COLORS.map(() => new Path2D());
+		const sides = new Path2D();
+		const carUp = 1.4 * pxPerM * Math.sin(pitch); // roof height in pixels, so cars stand like the parked ones
 		const glass = new Path2D();
 		const lanesDash = new Path2D(), edgeYellow = new Path2D(), edgeWhite = new Path2D(), jam = new Path2D();
 		const roadsNow = detailed ? [...freeways, ...streets] : freeways;
@@ -204,11 +208,11 @@ export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Fea
 			}
 			const half = (f.lanes * lw) / 2;
 			const back = street?.twoWay ? Math.floor(f.lanes / 2) : 0; // lanes running against the way
-			if (detailed) {
-				for (let l = 1; l < f.lanes; l++) if (l !== back) offsetLine(lanesDash, sp, -half + l * lw);
-				if (back) offsetLine(edgeYellow, sp, -half + back * lw); // centre line between directions
-				else if (!street) {
-					offsetLine(edgeYellow, sp, -half + 0.8); // US freeways: yellow on the left edge, white on the right
+			// Freeway paint only: street centre lines are a map layer, so buildings hide them properly.
+			if (detailed && !street) {
+				for (let l = 1; l < f.lanes; l++) offsetLine(lanesDash, sp, -half + l * lw);
+				if (f.lanes > 1) {
+					offsetLine(edgeYellow, sp, -half + 0.8); // Caltrans: yellow on the median edge, white on the right
 					offsetLine(edgeWhite, sp, half - 0.8);
 				}
 			}
@@ -239,11 +243,12 @@ export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Fea
 					const L = Math.max(kind.length * pxPerM, lw * (kind.length > 6 ? 2.6 : 1.4)), W = lw * 0.62;
 					const color = kind.color < 0 ? Math.floor(jitter(i, lane + 7) * 4) : kind.color;
 					if (kind.semi && detailed) {
-						quad(bodies[color], x + ux * (L / 2 - 1.6 * pxPerM), y + uy * (L / 2 - 1.6 * pxPerM), ux, uy, 3 * pxPerM, W);
-						quad(bodies[0], x - ux * 1.6 * pxPerM, y - uy * 1.6 * pxPerM, ux, uy, L - 3.8 * pxPerM, W);
-					} else quad(bodies[color], x, y, ux, uy, L, W);
+						quad(bodies[color], x + ux * (L / 2 - 1.6 * pxPerM), y + uy * (L / 2 - 1.6 * pxPerM) - carUp, ux, uy, 3 * pxPerM, W);
+						quad(bodies[0], x - ux * 1.6 * pxPerM, y - uy * 1.6 * pxPerM - carUp, ux, uy, L - 3.8 * pxPerM, W);
+					} else quad(bodies[color], x, y - (detailed ? carUp : 0), ux, uy, L, W);
 					if (detailed) {
-						const gx = x + ux * L * 0.22, gy = y + uy * L * 0.22; // windshield a little behind the nose
+						quad(sides, x, y, ux, uy, L, W);
+						const gx = x + ux * L * 0.22, gy = y + uy * L * 0.22 - carUp; // windshield a little behind the nose
 						glass.moveTo(gx - uy * W * 0.38, gy + ux * W * 0.38);
 						glass.lineTo(gx + uy * W * 0.38, gy - ux * W * 0.38);
 					}
@@ -266,6 +271,10 @@ export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Fea
 		ctx.stroke(jam);
 		ctx.lineWidth = 0.7;
 		ctx.strokeStyle = INK.navy;
+		if (detailed) {
+			ctx.fillStyle = '#4a5670';
+			ctx.fill(sides);
+		}
 		bodies.forEach((b, i) => {
 			ctx.fillStyle = VEHICLE_COLORS[i];
 			ctx.fill(b);
@@ -274,6 +283,24 @@ export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Fea
 		if (detailed) {
 			ctx.lineWidth = Math.max(lw * 0.18, 0.8);
 			ctx.stroke(glass);
+		}
+
+		// Gate numbers in the card's circled numerals, once a gate is big enough to point at.
+		if (z >= 16.3) {
+			ctx.textAlign = 'center';
+			ctx.textBaseline = 'middle';
+			ctx.font = '700 9px Archivo, sans-serif';
+			for (const g of gatePts) {
+				const p = proj(g.lon, g.lat);
+				if (!onScreen(p.x, p.y, 10)) continue;
+				const r = Math.max(ctx.measureText(g.ref).width / 2 + 3, 7);
+				ctx.fillStyle = INK.navy;
+				ctx.beginPath();
+				ctx.arc(p.x, p.y - 12, r, 0, Math.PI * 2);
+				ctx.fill();
+				ctx.fillStyle = INK.white;
+				ctx.fillText(g.ref, p.x, p.y - 11.5);
+			}
 		}
 
 		// Station names and freeway shields, in the card's own lettering.
@@ -287,8 +314,13 @@ export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Fea
 				if (!onScreen(p.x, p.y)) continue;
 				// Skip a name that would print over one already placed.
 				const tw = ctx.measureText(st.properties.name).width + 14;
-				if (placed.some(([x, y, pw]) => Math.abs(y - p.y) < 15 && p.x < x + pw && x < p.x + tw)) continue;
-				placed.push([p.x, p.y, tw]);
+				// Print on the side away from a freeway, so cars never run under the name.
+				const [lon, lat] = st.geometry.coordinates;
+				const reach = tw / pxPerM / M_LON, rise = 10 / pxPerM / M_LAT;
+				const left = freewayPts.some(([x, y]) => x > lon && x < lon + reach && Math.abs(y - lat) < rise);
+				const lx = left ? p.x - tw : p.x;
+				if (placed.some(([x, y, pw]) => Math.abs(y - p.y) < 15 && lx < x + pw && x < lx + tw)) continue;
+				placed.push([lx, p.y, tw]);
 				ctx.fillStyle = INK.white;
 				ctx.strokeStyle = INK.navy;
 				ctx.lineWidth = 2;
@@ -296,11 +328,13 @@ export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Fea
 				ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
 				ctx.fill();
 				ctx.stroke();
-				ctx.lineWidth = 3;
-				ctx.strokeStyle = INK.ground;
-				ctx.strokeText(st.properties.name, p.x + 9, p.y);
+				const tx = left ? p.x - tw + 4 : p.x + 9;
+				ctx.fillStyle = INK.white; // a card-white plate keeps the name legible over anything
+				ctx.fillRect(tx - 3, p.y - 8, tw - 8, 16);
+				ctx.lineWidth = 1;
+				ctx.strokeRect(tx - 3, p.y - 8, tw - 8, 16);
 				ctx.fillStyle = INK.navy;
-				ctx.fillText(st.properties.name, p.x + 9, p.y);
+				ctx.fillText(st.properties.name, tx, p.y);
 			}
 		}
 		ctx.textAlign = 'center';

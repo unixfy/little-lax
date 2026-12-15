@@ -14,6 +14,7 @@ const query = `[out:json][timeout:90];
   way["landuse"~"^(grass|meadow|recreation_ground)$"](${BBOX});
   way["leisure"~"^(park|golf_course|pitch)$"](${BBOX});
   way["natural"~"^(grassland|scrub|sand|beach|water)$"](${BBOX});
+  way["natural"="coastline"](${BBOX});
   way["amenity"="parking"](${CORE});
   way["railway"~"^(light_rail|subway|monorail)$"](${BBOX});
   node["railway"="station"](${BBOX});
@@ -44,7 +45,7 @@ for (const el of elements) {
     geometry = { type: 'Point', coordinates: [round(el.lon!), round(el.lat!)] };
   } else {
     const line = el.geometry!.map((p) => [round(p.lon), round(p.lat)]);
-    const land = el.tags.landuse || el.tags.leisure || el.tags.natural || el.tags.amenity;
+    const land = (el.tags.landuse || el.tags.leisure || el.tags.natural || el.tags.amenity) && el.tags.natural !== 'coastline';
     geometry = AREAS.has(el.tags.aeroway) || el.tags.building || land ? { type: 'Polygon', coordinates: [line] } : { type: 'LineString', coordinates: line };
   }
   const file = el.tags.building ? 'buildings' : el.tags.railway ? 'transit' : el.tags.highway ? 'roads' : el.tags.aeroway ? 'airfield' : 'land';

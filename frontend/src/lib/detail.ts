@@ -133,7 +133,7 @@ export function trees(land: Feature[], roads: Feature[]): Out[] {
 }
 
 // Roof tones for buildings, picked by position so the same house keeps its colour.
-const ROOFS = ['#eceeec', '#f4f2ec', '#e3e7e8', '#efe6da', '#dfe3e4', '#e8dccd'];
+const ROOFS = ['#fbfaf6', '#f2f2ee', '#e8ebec']; // card stock only: whites and one pale gray
 export function tintBuildings(buildings: Feature[]) {
 	for (const f of buildings) {
 		const [x, y] = f.geometry.coordinates[0]?.[0] ?? [0, 0];
@@ -142,7 +142,7 @@ export function tintBuildings(buildings: Feature[]) {
 }
 
 // Parked cars in surface lots: stalls in double rows along the lot's longest side, about 75% full.
-export const CAR_COLORS = ['#fbfaf6', '#fbfaf6', '#c3c9cf', '#7d8796', '#1f2a44', '#d6402b', '#f2b705'];
+export const CAR_COLORS = ['#fbfaf6', '#fbfaf6', '#c3c9cf', '#7d8796', '#1f2a44']; // red and yellow stay reserved for jams and trains
 export function parkedCars(land: Feature[]): Out[] {
 	const r = rng(11);
 	const out: Out[] = [];
@@ -268,6 +268,90 @@ export function freewayDecks(roads: Feature[], profiles: Map<string, Profile>, l
 			if (base > 0 && i % 2 === 0)
 				out.push({ type: 'Feature', properties: { kind: 'column', base: 0, top: +base.toFixed(2) }, geometry: { type: 'Polygon', coordinates: [rect(m[i], [1, 0], 2.2, 2.2).map(toLL)] } });
 		}
+	}
+	return out;
+}
+
+// The Pacific: the OSM coastline (north to south, sea to the west) closed off past the map's west edge.
+export function ocean(land: Feature[]): Out[] {
+	const coast: number[][] = land.filter((f) => f.properties.natural === 'coastline').flatMap((f) => f.geometry.coordinates);
+	if (coast.length < 2) return [];
+	coast.sort((a, b) => b[1] - a[1]);
+	const [n, s] = [coast[0], coast.at(-1)!];
+	const ring = [[-118.6, n[1]], ...coast, [s[0] + 0.03, 33.84], [-118.6, 33.84], [-118.6, n[1]]];
+	return [{ type: 'Feature', properties: { natural: 'water' }, geometry: { type: 'Polygon', coordinates: [ring] } }];
+}
+
+// Nearest point on any edge of the given rings.
+function nearestEdge(p: Pt, rings: Pt[][]) {
+	let best = { d: Infinity, q: p, n: [1, 0] as Pt, ring: rings[0] };
+	for (const ring of rings)
+		for (let i = 1; i < ring.length; i++) {
+			const [a, b] = [ring[i - 1], ring[i]];
+			const ab: Pt = [b[0] - a[0], b[1] - a[1]];
+			const u = Math.min(Math.max(((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1]) / (ab[0] ** 2 + ab[1] ** 2 || 1), 0), 1);
+			const q: Pt = [a[0] + ab[0] * u, a[1] + ab[1] * u];
+			const d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+			const l = Math.hypot(ab[0], ab[1]) || 1;
+			if (d < best.d) best = { d, q, n: [-ab[1] / l, ab[0] / l], ring };
+		}
+	return best;
+}
+
+// Gates: a jet bridge from the terminal wall out to the stand, and a yellow lead-in line the
+// aircraft follows nose-in. OSM puts LAX's gate nodes on the terminal wall.
+export function gates(airfield: Feature[], buildings: Feature[]) {
+	// LAX's terminals are untagged in OSM, so the wall is whichever building is nearest the gate.
+	const gp = airfield.filter((f) => f.properties.aeroway === 'gate').map((f) => toM(f.geometry.coordinates));
+	const [x0, x1, y0, y1] = [Math.min(...gp.map((p) => p[0])) - 100, Math.max(...gp.map((p) => p[0])) + 100, Math.min(...gp.map((p) => p[1])) - 100, Math.max(...gp.map((p) => p[1])) + 100];
+	const walls: Pt[][] = buildings
+		.filter((f) => f.geometry.type === 'Polygon')
+		.map((f) => f.geometry.coordinates[0].map(toM) as Pt[])
+		.filter((r) => r.some(([x, y]) => x > x0 && x < x1 && y > y0 && y < y1));
+	const bridges: Out[] = [], leadIns: Out[] = [];
+	for (const f of airfield) {
+		if (f.properties.aeroway !== 'gate' || f.geometry.type !== 'Point') continue;
+		const g = toM(f.geometry.coordinates);
+		const { d, q, n, ring } = nearestEdge(g, walls);
+		if (d > 12) continue;
+		const u: Pt = inside([q[0] + n[0] * 2, q[1] + n[1] * 2], ring) ? [-n[0], -n[1]] : n; // point away from the building
+		const reach = 24;
+		bridges.push(poly(rect([q[0] + (u[0] * reach) / 2, q[1] + (u[1] * reach) / 2], u, reach, 3), { base: 3, top: 5.6 }));
+		bridges.push(poly(rect([q[0] + u[0] * reach, q[1] + u[1] * reach], u, 4.5, 4.5), { base: 0, top: 5.8 })); // cab and its wheel leg
+		leadIns.push(poly(rect([q[0] + u[0] * (reach + 35), q[1] + u[1] * (reach + 35)], u, 70, 0.45)));
+	}
+	return { bridges, leadIns };
+}
+
+// Hold-short bars: four yellow bars across each taxiway 76 m from the runway centreline,
+// on every side the taxiway actually comes from.
+export function holdShorts(list: Runway[], airfield: Feature[]): Out[] {
+	const out: Out[] = [];
+	const taxi: Pt[][] = airfield.filter((f) => f.properties.aeroway === 'taxiway' && f.geometry.type === 'LineString').map((f) => f.geometry.coordinates.map(toM));
+	for (const { ends: [a, b] } of list) {
+		const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+		const r: Pt = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+		const side = (p: Pt) => (p[0] - a[0]) * -r[1] + (p[1] - a[1]) * r[0]; // metres left of the centreline
+		const along = (p: Pt) => (p[0] - a[0]) * r[0] + (p[1] - a[1]) * r[1];
+		for (const t of taxi)
+			for (let i = 1; i < t.length; i++) {
+				const [p, q] = [t[i - 1], t[i]];
+				const [sp, sq] = [side(p), side(q)];
+				if (sp * sq > 0 || sp === sq) continue;
+				const k = sp / (sp - sq);
+				const x: Pt = [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
+				if (along(x) < 0 || along(x) > len) continue;
+				const seg = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+				const u: Pt = [(q[0] - p[0]) / seg, (q[1] - p[1]) / seg];
+				for (const dir of [-1, 1]) {
+					if (!t.some((v) => side(v) * dir * Math.sign(sq - sp) > 40)) continue; // taxiway doesn't come from this side
+					const sin = Math.abs(u[0] * -r[1] + u[1] * r[0]) || 1;
+					for (let j = 0; j < 4; j++) {
+						const s = (76 + j * 0.9) / sin;
+						out.push(poly(rect([x[0] + u[0] * s * dir, x[1] + u[1] * s * dir], u, 0.3, 23)));
+					}
+				}
+			}
 	}
 	return out;
 }
