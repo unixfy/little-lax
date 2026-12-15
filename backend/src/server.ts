@@ -1,0 +1,38 @@
+import http from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { WebSocketServer } from 'ws';
+
+export const health: Record<string, string> = {};
+
+export function start(port: number) {
+  const server = http.createServer(async (req, res) => {
+    const path = new URL(req.url ?? '/', 'http://x').pathname;
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    if (path === '/health') {
+      res.setHeader('Content-Type', 'application/json');
+      return res.end(JSON.stringify(health));
+    }
+    const geo = path.match(/^\/geo\/(airfield|roads)\.geojson$/);
+    if (geo) {
+      res.setHeader('Content-Type', 'application/geo+json');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      try {
+        return res.end(await readFile(new URL(`../data/${geo[1]}.geojson`, import.meta.url)));
+      } catch {
+        res.statusCode = 500;
+        return res.end();
+      }
+    }
+    res.statusCode = 404;
+    res.end();
+  });
+  const wss = new WebSocketServer({ server, path: '/ws' });
+  server.listen(port);
+  return { server, wss };
+}
+
+if (import.meta.main) {
+  const port = Number(process.env.PORT ?? 8080);
+  start(port);
+  console.log(`little-lax backend on :${port}`);
+}
