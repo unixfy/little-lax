@@ -1,0 +1,94 @@
+{
+ "aircraft": {
+  "a1": {
+   "lat": 33.95,
+   "lon": -118.3,
+   "heading": 263,
+   "speed": 150,
+   "alt": 2500,
+   "onGround": false,
+   "callsign": "UAL123",
+   "type": "B738"
+  },
+  "a2": {
+   "lat": 33.9425,
+   "lon": -118.4081,
+   "heading": 90,
+   "speed": 15,
+   "alt": 0,
+   "onGround": true,
+   "callsign": "DAL456",
+   "type": "A321"
+  },
+  "a3": {
+   "lat": 33.944,
+   "lon": -118.402,
+   "heading": 0,
+   "speed": 0,
+   "alt": 0,
+   "onGround": true,
+   "callsign": "AAL789",
+   "type": "A21N",
+   "gate": "48A"
+  }
+ },
+ "vehicles": {
+  "v1": {
+   "lat": 33.941,
+   "lon": -118.41,
+   "heading": 45,
+   "speed": 10
+  }
+ },
+ "freewaySegments": {
+  "way/25043111": {
+   "speed": 15
+  },
+  "way/25043112": {
+   "speed": 40
+  },
+  "way/35383920": {
+   "speed": 65
+  }
+ },
+ "streetSegments": {
+  "way/13288461": {
+   "speed": 10,
+   "limit": 35,
+   "estimated": true
+  },
+  "way/24851820": {
+   "speed": 20,
+   "limit": 35,
+   "estimated": true
+  },
+  "way/37891196": {
+   "speed": 35,
+   "limit": 35,
+   "estimated": true
+  },
+  "way/34006791": {
+   "speed": 25,
+   "limit": 35,
+   "estimated": true
+  },
+  "way/37891199": {
+   "speed": 30,
+   "limit": 35,
+   "estimated": true
+  },
+  "way/111085669": {
+   "speed": 15,
+   "limit": 35,
+   "estimated": true
+  }
+ },
+ "cameras": {
+  "c1": {
+   "name": "SR-1 : (227) El Segundo Ave",
+   "lat": 33.91662,
+   "lon": -118.39623,
+   "image": "https://cwwp2.dot.ca.gov/data/d7/cctv/image/sr1227elsegundoave/sr1227elsegundoave.jpg"
+  }
+ }
+}

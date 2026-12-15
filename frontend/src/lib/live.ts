@@ -1,0 +1,32 @@
+// Live state from the backend WebSocket: full snapshot on connect, then batched diffs (null = removed).
+export type Item = Record<string, any> & { t: number };
+export type State = Record<string, Record<string, Item>>;
+
+export function connect(url: string, onChange: (state: State, changed: State) => void) {
+	let state: State = {};
+	let ws: WebSocket;
+	let ping: ReturnType<typeof setInterval>;
+	const open = () => {
+		ws = new WebSocket(url);
+		ws.onmessage = (e) => {
+			const msg = JSON.parse(e.data);
+			if (msg.type === 'snapshot') state = msg.data;
+			else if (msg.type === 'diff')
+				for (const [kind, items] of Object.entries<Record<string, Item | null>>(msg.data))
+					for (const [id, item] of Object.entries(items)) {
+						state[kind] ??= {};
+						if (item) state[kind][id] = item;
+						else delete state[kind][id];
+					}
+			else return;
+			onChange(state, msg.data);
+		};
+		// Keeps proxies (Cloudflare closes idle sockets after ~100 s) from dropping us.
+		ping = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send('ping'), 30_000);
+		ws.onclose = () => {
+			clearInterval(ping);
+			setTimeout(open, 3000);
+		};
+	};
+	open();
+}
