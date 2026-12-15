@@ -6,6 +6,7 @@ export function connect(url: string, onChange: (state: State, changed: State) =>
 	let state: State = {};
 	let ws: WebSocket;
 	let ping: ReturnType<typeof setInterval>;
+	let closed = false;
 	const open = () => {
 		ws = new WebSocket(url);
 		ws.onmessage = (e) => {
@@ -28,8 +29,12 @@ export function connect(url: string, onChange: (state: State, changed: State) =>
 		ping = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send('ping'), 30_000);
 		ws.onclose = () => {
 			clearInterval(ping);
-			setTimeout(open, 3000);
+			if (!closed) setTimeout(open, 3000);
 		};
 	};
 	open();
+	return () => {
+		closed = true;
+		ws.close();
+	};
 }

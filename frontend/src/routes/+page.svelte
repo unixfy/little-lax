@@ -2,6 +2,8 @@
 	import { onMount } from 'svelte';
 	import * as maplibregl from 'maplibre-gl';
 	import 'maplibre-gl/dist/maplibre-gl.css';
+	// Vite bundles maplibre, so it cannot find its worker next to itself; point it there explicitly.
+	import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 	import { PUBLIC_BACKEND_URL } from '$app/env/public';
 	import { connect, type State } from '#lib/live.ts';
 
@@ -48,6 +50,9 @@
 	}
 
 	onMount(() => {
+		maplibregl.setWorkerUrl(workerUrl);
+		let timer: ReturnType<typeof setInterval>;
+		let close: (() => void) | undefined;
 		// Empty in dev: the Vite proxy forwards /geo and /ws from this origin to the backend.
 		const backend = PUBLIC_BACKEND_URL || location.origin;
 		const map = new maplibregl.Map({
@@ -121,11 +126,8 @@
 						if (seg) map.setFeatureState({ source: 'roads', id }, { ratio: seg.speed / (seg.limit ?? 65) });
 						else map.removeFeatureState({ source: 'roads', id });
 			};
-			const frame = () => {
-				src('aircraft').setData(points(extrapolate(state.aircraft)));
-				requestAnimationFrame(frame);
-			};
-			frame();
+			// 10 updates a second looks smooth at this zoom and is far cheaper than every frame.
+			timer = setInterval(() => src('aircraft').setData(points(extrapolate(state.aircraft))), 100);
 
 			// Wait for the road layer to load so feature-state has features to attach to.
 			map.once('idle', () => {
@@ -134,10 +136,14 @@
 					for (const items of Object.values<Record<string, any>>(data)) for (const item of Object.values(items)) item.t = Date.now();
 					onChange(data, data);
 				});
-			else connect(`${backend.replace(/^http/, 'ws')}/ws`, onChange);
+			else close = connect(`${backend.replace(/^http/, 'ws')}/ws`, onChange);
 			});
 		});
-		return () => map.remove();
+		return () => {
+			clearInterval(timer);
+			close?.();
+			map.remove();
+		};
 	});
 </script>
 
