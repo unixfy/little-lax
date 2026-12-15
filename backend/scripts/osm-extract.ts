@@ -7,8 +7,9 @@ const query = `[out:json][timeout:90];
 (
   way["aeroway"~"^(runway|taxiway|apron|terminal)$"](${BBOX});
   node["aeroway"~"^(gate|parking_position)$"](${BBOX});
-  way["highway"~"^(motorway|motorway_link|trunk|primary|secondary|tertiary)$"](${BBOX});
-  way["building"](${CORE});
+  way["highway"~"^(motorway|motorway_link|trunk|primary|secondary|tertiary|residential|unclassified|living_street)$"](${BBOX});
+  node["natural"="tree"](${BBOX});
+  way["building"](${BBOX});
   way["highway"="service"]["service"!~"parking_aisle|drive-through"](${CORE});
   way["landuse"~"^(grass|meadow|recreation_ground)$"](${BBOX});
   way["leisure"~"^(park|golf_course|pitch)$"](${BBOX});
@@ -20,7 +21,7 @@ const query = `[out:json][timeout:90];
 out geom;`;
 
 const round = (n: number) => Math.round(n * 1e6) / 1e6; // ~10 cm, halves file size
-const KEEP = ['aeroway', 'highway', 'ref', 'name', 'maxspeed', 'lanes', 'building', 'height', 'railway', 'bridge', 'layer', 'landuse', 'leisure', 'natural', 'amenity'];
+const KEEP = ['aeroway', 'highway', 'ref', 'name', 'maxspeed', 'lanes', 'building', 'height', 'railway', 'bridge', 'layer', 'landuse', 'leisure', 'natural', 'amenity', 'parking', 'oneway'];
 const AREAS = new Set(['apron', 'terminal']);
 const FILES = { airfield: [] as object[], roads: [] as object[], buildings: [] as object[], transit: [] as object[], land: [] as object[] };
 
@@ -35,7 +36,8 @@ if (!res.ok) throw new Error(`Overpass ${res.status}`);
 const { elements } = (await res.json()) as { elements: El[] };
 
 for (const el of elements) {
-  const properties: Record<string, string | number> = { id: `${el.type}/${el.id}` };
+  // Buildings are only drawn, never looked up, so they skip the id (a sixth of that file).
+  const properties: Record<string, string | number> = el.tags.building ? {} : { id: `${el.type}/${el.id}` };
   for (const k of KEEP) if (el.tags[k]) properties[k] = el.tags[k];
   let geometry;
   if (el.type === 'node') {
