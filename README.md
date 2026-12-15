@@ -18,11 +18,10 @@ cd frontend && npm i && npm run dev       # uses PUBLIC_BACKEND_URL from fronten
 
 ## Deploy
 
-Backend (any Docker host; put TLS in front so the frontend can use `wss://`):
+Backend (any Docker host; put TLS in front so the frontend can use `wss://`). Every push to `main` that touches `backend/` builds and pushes `ghcr.io/unixfy/little-lax-backend:latest` (plus a `sha-<commit>` tag) via `.github/workflows/backend-image.yml`.
 
 ```sh
-docker build -t little-lax-backend backend
-docker run -d --restart unless-stopped -p 8080:8080 --env-file backend/.env little-lax-backend
+docker run -d --restart unless-stopped -p 8080:8080 --env-file backend/.env ghcr.io/unixfy/little-lax-backend:latest
 ```
 
 Frontend (Cloudflare Workers):
