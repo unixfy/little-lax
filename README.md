@@ -10,9 +10,11 @@ A live, small-scale model of LAX: aircraft, airfield vehicles, freeway speeds, e
 Requires Node 24+.
 
 ```sh
-cd backend && npm i && npm run dev        # http://localhost:8080
-cd frontend && npm i && npm run dev       # uses PUBLIC_BACKEND_URL from frontend/.env
+npm run setup   # once: installs both apps, creates frontend/.env
+npm run dev     # backend on :8080 and frontend on http://localhost:5173, Ctrl-C stops both
 ```
+
+Both reload on save. Open http://localhost:5173/?fixture to see every layer with fake data and no backend.
 
 `npm test` in `backend/` runs the tests. `npm run osm` refetches the OpenStreetMap extract into `backend/data/` (by hand, rarely).
 

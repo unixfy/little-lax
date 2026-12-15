@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "scripts": {
+    "setup": "npm --prefix backend ci && npm --prefix frontend ci && cp -n frontend/.env.example frontend/.env",
+    "dev": "npm --prefix backend run dev & npm --prefix frontend run dev"
+  }
+}
