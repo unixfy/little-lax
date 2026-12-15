@@ -109,6 +109,23 @@ export function startCaltrans() {
   });
 }
 
+type Cctv = { index: string; inService: string; location: { locationName: string; latitude: string; longitude: string }; imageData: { static: { currentImageURL: string } } };
+
+// Cameras near LAX. Stills are linked, never proxied or stored (see SPIKES.md item 5).
+export function parseCameras(json: { data: { cctv: Cctv }[] }) {
+  return json.data
+    .map(({ cctv: c }) => ({ id: c.index, name: c.location.locationName, lat: Number(c.location.latitude), lon: Number(c.location.longitude), image: c.imageData.static.currentImageURL, inService: c.inService === 'true' }))
+    .filter((c) => c.inService && c.image && c.lat > BOX.s && c.lat < BOX.n && c.lon > BOX.w && c.lon < BOX.e);
+}
+
+export function startCameras() {
+  poll('caltrans-cameras', 86_400_000, async () => {
+    const res = await fetch(`${D7}/cctv/cctvStatusD07.json`, { signal: AbortSignal.timeout(30_000) });
+    if (!res.ok) throw new Error(`cctv ${res.status}`);
+    for (const { id, inService, ...cam } of parseCameras(await res.json())) upsert('cameras', id, cam);
+  });
+}
+
 async function fetchText(url: string) {
   const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
   if (!res.ok) throw new Error(`${url} ${res.status}`);

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { WebSocketServer } from 'ws';
 import { health, prune, snapshot, takeDiff } from './state.ts';
 import { startAdsb } from './adsb.ts';
-import { startCaltrans } from './caltrans.ts';
+import { startCameras, startCaltrans } from './caltrans.ts';
 
 export function start(port: number) {
   const server = http.createServer(async (req, res) => {
@@ -50,5 +50,6 @@ if (import.meta.main) {
   start(port);
   startAdsb();
   startCaltrans();
+  startCameras();
   console.log(`little-lax backend on :${port}`);
 }

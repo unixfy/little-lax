@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { zone5ToLatLon, parseWebinit, parseWebupdate, segmentSpeeds } from '../src/caltrans.ts';
+import { zone5ToLatLon, parseWebinit, parseWebupdate, segmentSpeeds, parseCameras } from '../src/caltrans.ts';
 
 test('State Plane zone 5 converts near the published lat/lon', () => {
   // webinit: VDS 716402 SEPULVEDA / SELBY 105 W 0.60 6442.67 1797.72 -118.39 33.93
@@ -35,4 +35,12 @@ test('parses stations, speeds, and maps them to segments', () => {
     ['way/3', { speed: 9, limit: 45, estimated: true }],
     ['way/4', { speed: 6, limit: 30, estimated: true }],
   ]);
+});
+
+test('keeps in-service cameras inside the LAX box', () => {
+  const cam = (index: string, lat: string, inService = 'true') => ({
+    cctv: { index, inService, location: { locationName: index, latitude: lat, longitude: '-118.39' }, imageData: { static: { currentImageURL: `https://x/${index}.jpg` } } },
+  });
+  const out = parseCameras({ data: [cam('a', '33.92'), cam('b', '34.5'), cam('c', '33.92', 'false')] });
+  assert.deepEqual(out.map((c) => c.id), ['a']);
 });
