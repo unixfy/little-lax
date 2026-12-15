@@ -1,8 +1,7 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { WebSocketServer } from 'ws';
-
-export const health: Record<string, string> = {};
+import { health, prune, snapshot, takeDiff } from './state.ts';
 
 export function start(port: number) {
   const server = http.createServer(async (req, res) => {
@@ -27,6 +26,19 @@ export function start(port: number) {
     res.end();
   });
   const wss = new WebSocketServer({ server, path: '/ws' });
+  wss.on('connection', (ws) => {
+    ws.send(JSON.stringify(snapshot()));
+    ws.on('message', () => ws.send('{"type":"pong"}')); // client pings keep proxies from closing idle sockets
+  });
+  const tick = setInterval(() => {
+    prune('aircraft', 60_000);
+    prune('vehicles', 60_000);
+    const diff = takeDiff();
+    if (!diff) return;
+    const msg = JSON.stringify(diff);
+    for (const c of wss.clients) if (c.readyState === c.OPEN) c.send(msg);
+  }, 1000);
+  server.on('close', () => clearInterval(tick));
   server.listen(port);
   return { server, wss };
 }

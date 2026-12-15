@@ -23,8 +23,8 @@ const res = await fetch('https://overpass-api.de/api/interpreter', {
 if (!res.ok) throw new Error(`Overpass ${res.status}`);
 const { elements } = (await res.json()) as { elements: El[] };
 
-const airfield = [];
-const roads = [];
+const airfield: object[] = [];
+const roads: object[] = [];
 for (const el of elements) {
   const properties: Record<string, string | number> = { id: `${el.type}/${el.id}` };
   for (const k of KEEP) if (el.tags[k]) properties[k] = el.tags[k];
