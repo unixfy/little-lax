@@ -382,10 +382,11 @@ export function holdShorts(list: Runway[], airfield: Feature[]): Out[] {
 				const u: Pt = [(q[0] - p[0]) / seg, (q[1] - p[1]) / seg];
 				for (const dir of [-1, 1]) {
 					if (!t.some((v) => side(v) * dir * Math.sign(sq - sp) > 80)) continue; // taxiway doesn't reach the hold line on this side
-					const sin = Math.abs(u[0] * -r[1] + u[1] * r[0]) || 1;
+					const sin = Math.abs(u[0] * -r[1] + u[1] * r[0]);
+					if (sin < 0.5) continue; // a glancing taxiway would smear its bar along the runway
 					for (let j = 0; j < 4; j++) {
 						const s = (76 + j * 0.9) / sin;
-						out.push(poly(rect([x[0] + u[0] * s * dir, x[1] + u[1] * s * dir], r, 23 / sin, 0.3))); // parallel to the runway, as painted
+						out.push(poly(rect([x[0] + u[0] * s * dir, x[1] + u[1] * s * dir], r, Math.min(23 / sin, 30), 0.3))); // parallel to the runway, across the taxiway only
 					}
 				}
 			}
@@ -394,6 +395,7 @@ export function holdShorts(list: Runway[], airfield: Feature[]): Out[] {
 }
 
 // Navy parapet keylines round bigger roofs: a thin strip inside each wall, just proud of the roof.
+// shortcut: houses under 600 m2 get none, since all 39k footprints would add ~250k shapes; revisit with vector tiles.
 export function parapets(buildings: Feature[]): Out[] {
 	const out: Out[] = [];
 	for (const f of buildings) {
@@ -406,7 +408,7 @@ export function parapets(buildings: Feature[]): Out[] {
 		const inward = signed > 0 ? 1 : -1; // counter-clockwise rings have their inside to the left
 		for (let i = 1; i < ring.length; i++) {
 			const u = unit(ring[i - 1], ring[i]);
-			const nx = -u[1] * 0.5 * inward, ny = u[0] * 0.5 * inward;
+			const nx = -u[1] * 0.2 * inward, ny = u[0] * 0.2 * inward; // about a pixel close up, so it reads as line work, not a highlight
 			const [p, q] = [ring[i - 1], ring[i]];
 			out.push(poly([p, q, [q[0] + nx, q[1] + ny], [p[0] + nx, p[1] + ny], p], { base: +(top - 0.3).toFixed(2), top: +(top + 0.4).toFixed(2) }));
 		}

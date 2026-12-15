@@ -156,6 +156,7 @@ export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Fea
 		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 		ctx.clearRect(0, 0, w, h);
 		hits = [];
+		const placed: [number, number, number][] = []; // station name plates: x, y, width
 		const badgesNow: [number, number][] = [];
 
 		const z = map.getZoom();
@@ -304,7 +305,6 @@ export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Fea
 		ctx.textBaseline = 'middle';
 		if (z >= 13) {
 			ctx.font = '600 12px Archivo, sans-serif';
-			const placed: [number, number, number][] = [];
 			for (const st of stations) {
 				const p = proj(st.geometry.coordinates[0], st.geometry.coordinates[1]);
 				if (!onScreen(p.x, p.y)) continue;
@@ -381,8 +381,11 @@ export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Fea
 			}
 			ctx.restore();
 			if (z >= 12.5) {
-				badge(p.x - carW - 10, p.y + 10, tr.line);
-				badgesNow.push([p.x - carW - 10, p.y + 10]);
+				// Below-left of the train, or above-right if a station name sits there.
+				let [bx, by] = [p.x - carW - 10, p.y + 10];
+				if (placed.some(([x, y, w]) => bx > x - 9 && bx < x + w + 9 && Math.abs(by - y) < 17)) [bx, by] = [p.x + carW + 10, p.y - 12];
+				badge(bx, by, tr.line);
+				badgesNow.push([bx, by]);
 			}
 			hits.push({ hit: { kind: 'trains', id }, x: p.x, y: p.y });
 		}
