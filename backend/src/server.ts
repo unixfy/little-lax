@@ -5,6 +5,7 @@ import { WebSocketServer } from 'ws';
 import { health, prune, snapshot, takeDiff } from './state.ts';
 import { startAdsb } from './adsb.ts';
 import { startCameras, startCaltrans } from './caltrans.ts';
+import { startMetro } from './metro.ts';
 
 // The extract is static, so gzip each file once at startup (buildings is ~2 MB raw).
 const GEO = new Map(
@@ -37,6 +38,7 @@ export function start(port: number) {
   const tick = setInterval(() => {
     prune('aircraft', 60_000);
     prune('vehicles', 60_000);
+    prune('trains', 120_000);
     prune('freewaySegments', 300_000); // a detector that stops reporting should not leave its last color up
     prune('streetSegments', 300_000);
     const diff = takeDiff();
@@ -55,5 +57,6 @@ if (import.meta.main) {
   startAdsb();
   startCaltrans();
   startCameras();
+  startMetro();
   console.log(`little-lax backend on :${port}`);
 }

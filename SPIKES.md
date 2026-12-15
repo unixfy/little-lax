@@ -23,3 +23,8 @@
 - 2, TAIS origin/destination: not confirmed. The message is `TATrackAndFlightPlan`, and the field list is behind an NSRR login.
 - 3, Mode S address: **yes for SMES** (`flightId.acAddress`, per NASA ATD-2 https://aviationsystems.arc.nasa.gov/atd2-industry-workshop/fuser/STDDS-SMES-Mapping_85328228.html). TAIS is not confirmed.
 - 7, faa-swim-consumer: on npm (0.1.3, last change 2025-04). It cannot be tested without credentials.
+
+## LA Metro trains (added 2026-12-15)
+- `wss://api.metro.net/ws/LACMTA_Rail/vehicle_positions/803,807` streams live C (803) and K (807) Line positions with no key. The REST trip endpoints returned empty arrays.
+- Each vehicle id lists the car numbers in the consist (`1188-1196`), so the number of cars is known.
+- I found no published terms on api.metro.net. The UI credits LA Metro. Worth confirming with Metro before a public launch.

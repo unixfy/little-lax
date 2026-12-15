@@ -1,8 +1,8 @@
 // Live state, in memory only. Every source writes through upsert/remove so changes batch into diffs.
-export type Kind = 'aircraft' | 'vehicles' | 'freewaySegments' | 'streetSegments' | 'cameras';
+export type Kind = 'aircraft' | 'vehicles' | 'freewaySegments' | 'streetSegments' | 'cameras' | 'trains';
 type Item = Record<string, unknown> & { t: number };
 
-const KINDS: Kind[] = ['aircraft', 'vehicles', 'freewaySegments', 'streetSegments', 'cameras'];
+const KINDS: Kind[] = ['aircraft', 'vehicles', 'freewaySegments', 'streetSegments', 'cameras', 'trains'];
 const maps = Object.fromEntries(KINDS.map((k) => [k, new Map<string, Item>()])) as Record<Kind, Map<string, Item>>;
 let changes = new Map<Kind, Record<string, Item | null>>();
 
