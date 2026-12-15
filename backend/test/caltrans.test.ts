@@ -44,3 +44,9 @@ test('keeps in-service cameras inside the LAX box', () => {
   const out = parseCameras({ data: [cam('a', '33.92'), cam('b', '34.5'), cam('c', '33.92', 'false')] });
   assert.deepEqual(out.map((c) => c.id), ['a']);
 });
+
+test('service roads get no street estimate', () => {
+  const stations = parseWebinit('VDS      716402 SEPULVEDA / SELBY           105 W         0.60    6442.67    1797.72    -118.39      33.93         0.60 ');
+  const { streets } = segmentSpeeds([{ id: 'way/9', highway: 'service', mid: [stations[0].lat, stations[0].lon], dir: 'N' }], stations, new Map([['716402', 40]]));
+  assert.deepEqual(streets, []);
+});

@@ -9,7 +9,7 @@ import { startMetro } from './metro.ts';
 
 // The extract is static, so gzip each file once at startup (buildings is ~2 MB raw).
 const GEO = new Map(
-  ['airfield', 'roads', 'buildings', 'transit'].map((n) => [n, gzipSync(readFileSync(new URL(`../data/${n}.geojson`, import.meta.url)))]),
+  ['airfield', 'roads', 'buildings', 'transit', 'land'].map((n) => [n, gzipSync(readFileSync(new URL(`../data/${n}.geojson`, import.meta.url)))]),
 );
 
 export function start(port: number) {

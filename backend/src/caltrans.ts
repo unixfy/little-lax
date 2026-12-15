@@ -83,7 +83,7 @@ export function segmentSpeeds(roads: Road[], stations: Station[], speeds: Map<st
       const cands = live.filter((s) => r.ref?.split(/[ ;]/).includes(s.route) && s.dir === r.dir);
       const { station, d } = nearest(cands, r.mid);
       if (station && d < 2000) freeways.push([r.id, { speed: speeds.get(station.id), station: station.id }]);
-    } else {
+    } else if (r.highway in STREET_DEFAULT_MPH) {
       const { station } = nearest(live, r.mid);
       if (!station) continue;
       const limit = parseInt(r.maxspeed ?? '') || STREET_DEFAULT_MPH[r.highway];

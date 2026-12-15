@@ -9,15 +9,20 @@ const query = `[out:json][timeout:90];
   node["aeroway"~"^(gate|parking_position)$"](${BBOX});
   way["highway"~"^(motorway|motorway_link|trunk|primary|secondary|tertiary)$"](${BBOX});
   way["building"](${CORE});
+  way["highway"="service"]["service"!~"parking_aisle|drive-through"](${CORE});
+  way["landuse"~"^(grass|meadow|recreation_ground)$"](${BBOX});
+  way["leisure"~"^(park|golf_course|pitch)$"](${BBOX});
+  way["natural"~"^(grassland|scrub|sand|beach|water)$"](${BBOX});
+  way["amenity"="parking"](${CORE});
   way["railway"~"^(light_rail|subway|monorail)$"](${BBOX});
   node["railway"="station"](${BBOX});
 );
 out geom;`;
 
 const round = (n: number) => Math.round(n * 1e6) / 1e6; // ~10 cm, halves file size
-const KEEP = ['aeroway', 'highway', 'ref', 'name', 'maxspeed', 'lanes', 'building', 'height', 'railway', 'colour'];
+const KEEP = ['aeroway', 'highway', 'ref', 'name', 'maxspeed', 'lanes', 'building', 'height', 'railway', 'bridge', 'layer', 'landuse', 'leisure', 'natural', 'amenity'];
 const AREAS = new Set(['apron', 'terminal']);
-const FILES = { airfield: [] as object[], roads: [] as object[], buildings: [] as object[], transit: [] as object[] };
+const FILES = { airfield: [] as object[], roads: [] as object[], buildings: [] as object[], transit: [] as object[], land: [] as object[] };
 
 type El = { type: string; id: number; lat?: number; lon?: number; tags: Record<string, string>; geometry?: { lat: number; lon: number }[] };
 
@@ -37,9 +42,10 @@ for (const el of elements) {
     geometry = { type: 'Point', coordinates: [round(el.lon!), round(el.lat!)] };
   } else {
     const line = el.geometry!.map((p) => [round(p.lon), round(p.lat)]);
-    geometry = AREAS.has(el.tags.aeroway) || el.tags.building ? { type: 'Polygon', coordinates: [line] } : { type: 'LineString', coordinates: line };
+    const land = el.tags.landuse || el.tags.leisure || el.tags.natural || el.tags.amenity;
+    geometry = AREAS.has(el.tags.aeroway) || el.tags.building || land ? { type: 'Polygon', coordinates: [line] } : { type: 'LineString', coordinates: line };
   }
-  const file = el.tags.building ? 'buildings' : el.tags.railway ? 'transit' : el.tags.highway ? 'roads' : 'airfield';
+  const file = el.tags.building ? 'buildings' : el.tags.railway ? 'transit' : el.tags.highway ? 'roads' : el.tags.aeroway ? 'airfield' : 'land';
   FILES[file].push({ type: 'Feature', properties, geometry });
 }
 
