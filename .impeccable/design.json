@@ -1,0 +1,661 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-15T03:14:34+00:00",
+  "title": "Design System: Little LAX",
+  "extensions": {
+    "colorMeta": {
+      "card-gray": {
+        "role": "neutral",
+        "displayName": "Card Gray",
+        "canonical": "#d5dde2",
+        "tonalRamp": [
+          "#0a0b0c",
+          "#232527",
+          "#3f4245",
+          "#5e6265",
+          "#7e8386",
+          "#a0a6aa",
+          "#c3cacf",
+          "#e8f0f5"
+        ]
+      },
+      "navy": {
+        "role": "primary",
+        "displayName": "Navy",
+        "canonical": "#1f2a44",
+        "tonalRamp": [
+          "#040a1d",
+          "#1a243d",
+          "#37425b",
+          "#576178",
+          "#798297",
+          "#9da5b7",
+          "#c3c9d7",
+          "#eaeff9"
+        ]
+      },
+      "card-white": {
+        "role": "primary",
+        "displayName": "Card White",
+        "canonical": "#fbfaf6",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#252524",
+          "#424240",
+          "#62615f",
+          "#838280",
+          "#a6a5a2",
+          "#cac9c6",
+          "#efeeeb"
+        ]
+      },
+      "safety-yellow": {
+        "role": "secondary",
+        "displayName": "Safety Yellow",
+        "canonical": "#f2b705",
+        "tonalRamp": [
+          "#140800",
+          "#342100",
+          "#583d00",
+          "#7e5b00",
+          "#a67b00",
+          "#d09c00",
+          "#f9bf2b",
+          "#ffe777"
+        ]
+      },
+      "signal-red": {
+        "role": "secondary",
+        "displayName": "Signal Red",
+        "canonical": "#d6402b",
+        "tonalRamp": [
+          "#1e0100",
+          "#480b04",
+          "#771d10",
+          "#aa2f1e",
+          "#da4a35",
+          "#f47d69",
+          "#ffad9b",
+          "#ffdbce"
+        ]
+      },
+      "navy-soft": {
+        "role": "neutral",
+        "displayName": "Navy Soft",
+        "canonical": "#4a5672",
+        "tonalRamp": [
+          "#060b17",
+          "#1d2536",
+          "#374259",
+          "#55617c",
+          "#78829a",
+          "#9ca5b9",
+          "#c2c9d8",
+          "#eaeef9"
+        ]
+      },
+      "navy-shade": {
+        "role": "neutral",
+        "displayName": "Navy Shade",
+        "canonical": "#4a5670",
+        "tonalRamp": [
+          "#060b16",
+          "#1d2535",
+          "#384258",
+          "#55617a",
+          "#788298",
+          "#9ca5b7",
+          "#c3c9d7",
+          "#eaeff8"
+        ]
+      },
+      "tree-green": {
+        "role": "tertiary",
+        "displayName": "Tree Green",
+        "canonical": "#8db08f",
+        "tonalRamp": [
+          "#060d07",
+          "#1d291d",
+          "#364737",
+          "#516853",
+          "#6e8b70",
+          "#8db08f",
+          "#b4d3b5",
+          "#dcf7de"
+        ],
+        "provisional": true,
+        "note": "Added by the builder; pending the owner's confirmation."
+      },
+      "palm-green": {
+        "role": "tertiary",
+        "displayName": "Palm Green",
+        "canonical": "#6f8f6b",
+        "tonalRamp": [
+          "#070d06",
+          "#1d291b",
+          "#354833",
+          "#50694d",
+          "#6d8c69",
+          "#92ae8f",
+          "#bad1b7",
+          "#e3f4e1"
+        ],
+        "provisional": true,
+        "note": "Added by the builder; pending the owner's confirmation."
+      },
+      "grass-tint": {
+        "role": "tertiary",
+        "displayName": "Grass Tint",
+        "canonical": "#c9d6c9",
+        "tonalRamp": [
+          "#090c09",
+          "#222622",
+          "#3e443e",
+          "#5c645c",
+          "#7c857c",
+          "#9ea89e",
+          "#c1cdc1",
+          "#e6f2e6"
+        ],
+        "provisional": true,
+        "note": "Added by the builder; pending the owner's confirmation."
+      },
+      "water-tint": {
+        "role": "neutral",
+        "displayName": "Water Tint",
+        "canonical": "#b4c3d3",
+        "tonalRamp": [
+          "#090b0f",
+          "#21262b",
+          "#3c434a",
+          "#59626c",
+          "#79848f",
+          "#99a7b5",
+          "#bccbdb",
+          "#e3f0fe"
+        ]
+      },
+      "sand-tint": {
+        "role": "neutral",
+        "displayName": "Sand Tint",
+        "canonical": "#e6dcb9",
+        "tonalRamp": [
+          "#0d0b05",
+          "#28251a",
+          "#464233",
+          "#67614e",
+          "#89826b",
+          "#ada589",
+          "#d3c9a9",
+          "#f8efcd"
+        ]
+      },
+      "freeway-gray": {
+        "role": "neutral",
+        "displayName": "Freeway Gray",
+        "canonical": "#9da8b0",
+        "tonalRamp": [
+          "#090b0d",
+          "#222628",
+          "#3d4347",
+          "#5b6268",
+          "#7b848a",
+          "#9ca7af",
+          "#c1cbd2",
+          "#e7f0f6"
+        ]
+      },
+      "street-gray": {
+        "role": "neutral",
+        "displayName": "Street Gray",
+        "canonical": "#c4ccd1",
+        "tonalRamp": [
+          "#0a0b0c",
+          "#232527",
+          "#3f4345",
+          "#5d6265",
+          "#7e8387",
+          "#9fa6aa",
+          "#c2cacf",
+          "#e8f0f4"
+        ]
+      },
+      "street-gray-close": {
+        "role": "neutral",
+        "displayName": "Street Gray Close",
+        "canonical": "#a7b1b8",
+        "tonalRamp": [
+          "#090b0d",
+          "#222628",
+          "#3e4346",
+          "#5c6267",
+          "#7c8489",
+          "#9da7ad",
+          "#c1cbd1",
+          "#e8f0f6"
+        ]
+      },
+      "taxiway-gray": {
+        "role": "neutral",
+        "displayName": "Taxiway Gray",
+        "canonical": "#b9c3c9",
+        "tonalRamp": [
+          "#090b0d",
+          "#222627",
+          "#3e4345",
+          "#5c6266",
+          "#7c8488",
+          "#9ea7ac",
+          "#c1cbd1",
+          "#e7f0f5"
+        ]
+      },
+      "apron-gray": {
+        "role": "neutral",
+        "displayName": "Apron Gray",
+        "canonical": "#c6cfd5",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#232527",
+          "#3f4345",
+          "#5d6265",
+          "#7d8387",
+          "#9fa6ab",
+          "#c2cbd0",
+          "#e8f0f5"
+        ]
+      },
+      "wall-tint": {
+        "role": "neutral",
+        "displayName": "Wall Tint",
+        "canonical": "#c5ccd6",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#232528",
+          "#3f4247",
+          "#5e6267",
+          "#7e838a",
+          "#a0a6ae",
+          "#c3cad4",
+          "#e9eff8"
+        ]
+      },
+      "deck-gray": {
+        "role": "neutral",
+        "displayName": "Deck Gray",
+        "canonical": "#b3bbc1",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#232527",
+          "#3f4345",
+          "#5d6266",
+          "#7d8388",
+          "#9fa6ac",
+          "#c3cad0",
+          "#e9f0f5"
+        ]
+      },
+      "column-gray": {
+        "role": "neutral",
+        "displayName": "Column Gray",
+        "canonical": "#98a2a9",
+        "tonalRamp": [
+          "#090b0d",
+          "#222628",
+          "#3e4346",
+          "#5c6267",
+          "#7b848a",
+          "#9da7ae",
+          "#c2cbd1",
+          "#e8f0f5"
+        ]
+      },
+      "plant-gray": {
+        "role": "neutral",
+        "displayName": "Plant Gray",
+        "canonical": "#dcdfdd",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242525",
+          "#414241",
+          "#606261",
+          "#818381",
+          "#a3a6a4",
+          "#c7cac8",
+          "#ecefed"
+        ]
+      },
+      "car-gray-light": {
+        "role": "neutral",
+        "displayName": "Car Gray Light",
+        "canonical": "#c3c9cf",
+        "tonalRamp": [
+          "#0a0b0c",
+          "#232527",
+          "#404245",
+          "#5e6265",
+          "#7f8387",
+          "#a1a6ab",
+          "#c4cad0",
+          "#eaeff5"
+        ]
+      },
+      "car-gray-dark": {
+        "role": "neutral",
+        "displayName": "Car Gray Dark",
+        "canonical": "#7d8796",
+        "tonalRamp": [
+          "#090b0e",
+          "#22252b",
+          "#3d424b",
+          "#5a626d",
+          "#798392",
+          "#9da6b3",
+          "#c2cad5",
+          "#e9eff7"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The name in the header band only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Selection card subject."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Selection card phase line."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Legend explanations."
+      },
+      "sub": {
+        "displayName": "Sub",
+        "purpose": "Callsign, type and strapline."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Legend summary and status chip."
+      },
+      "field-label": {
+        "displayName": "Field Label",
+        "purpose": "Data field names in the selection card."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Credits."
+      },
+      "map-name": {
+        "displayName": "Map Name",
+        "purpose": "Station names on plates (canvas)."
+      },
+      "map-numeral": {
+        "displayName": "Map Numeral",
+        "purpose": "Circled numerals and line letters (canvas)."
+      },
+      "map-shield": {
+        "displayName": "Map Shield",
+        "purpose": "Freeway shield numbers (canvas)."
+      },
+      "map-gate": {
+        "displayName": "Map Gate",
+        "purpose": "Gate numerals (canvas)."
+      },
+      "runway-designator": {
+        "displayName": "Runway Designator",
+        "purpose": "Runway designators painted in perspective (canvas)."
+      }
+    },
+    "shadows": [
+      {
+        "name": "band",
+        "value": "0 6px 18px rgb(31 42 68 / 0.25)",
+        "purpose": "Header band."
+      },
+      {
+        "name": "legend",
+        "value": "0 6px 18px rgb(31 42 68 / 0.18)",
+        "purpose": "Legend card."
+      },
+      {
+        "name": "card",
+        "value": "0 10px 28px rgb(31 42 68 / 0.25)",
+        "purpose": "Selection card and bottom sheet."
+      },
+      {
+        "name": "overpass",
+        "value": "line navy 0.18 opacity, blur 2, translate [3, 4]",
+        "purpose": "Bridge freeway lines below zoom 16."
+      },
+      {
+        "name": "aircraft-ground",
+        "value": "rgba(31,42,68,0.16) silhouette fill",
+        "purpose": "Ground shadow under airborne aircraft."
+      }
+    ],
+    "motion": [
+      {
+        "name": "card-slide",
+        "value": "320ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Selection card enters 24px from the right (from below on phones)."
+      },
+      {
+        "name": "loader-takeoff",
+        "value": "2.4s cubic-bezier(0.55, 0, 0.45, 1) infinite",
+        "purpose": "Loader plane roll and climb."
+      },
+      {
+        "name": "loader-roll",
+        "value": "0.6s linear infinite",
+        "purpose": "Runway centre dashes."
+      },
+      {
+        "name": "aircraft-glide",
+        "value": "exponential, 700ms time constant",
+        "purpose": "Aircraft ease toward each new predicted position."
+      },
+      {
+        "name": "train-glide",
+        "value": "measured report interval, 8s to 45s",
+        "purpose": "Trains glide between Metro reports along the track."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "wide",
+        "value": "720px"
+      }
+    ],
+    "zoomThresholds": [
+      {
+        "name": "line-badges",
+        "value": 12.5
+      },
+      {
+        "name": "station-plates",
+        "value": 13
+      },
+      {
+        "name": "runway-paint",
+        "value": 14
+      },
+      {
+        "name": "taxi-lines-trees-roofs",
+        "value": 14.5
+      },
+      {
+        "name": "close-detail",
+        "value": 15
+      },
+      {
+        "name": "gate-dots",
+        "value": 15.5
+      },
+      {
+        "name": "DECKS_FROM",
+        "value": 16
+      },
+      {
+        "name": "gate-numerals",
+        "value": 16.3
+      },
+      {
+        "name": "detailed-cars",
+        "value": "lane width >= 2.6px"
+      }
+    ],
+    "printDevices": {
+      "offRegister": {
+        "aircraft": [
+          0.9,
+          0.7
+        ],
+        "trains": [
+          0.8,
+          0.6
+        ],
+        "roofs": [
+          2,
+          -2
+        ],
+        "cardArt": [
+          2,
+          1.5
+        ],
+        "favicon": [
+          0.6,
+          0.5
+        ]
+      },
+      "measuredSolidEstimatedDashed": {
+        "streetJamDash": [
+          2,
+          1.5
+        ],
+        "trimDash": [
+          6,
+          4
+        ]
+      },
+      "jamThresholdMph": 30
+    }
+  },
+  "components": [
+    {
+      "name": "Header Band",
+      "kind": "nav",
+      "refersTo": "header-band",
+      "description": "Navy plate top left with the mark, name, strapline and status chip.",
+      "html": "<header class=\"ds-band\"><svg class=\"ds-mark\" viewBox=\"0 0 32 32\" width=\"28\" height=\"28\"><rect width=\"32\" height=\"32\" rx=\"7\" fill=\"#1f2a44\"/><path transform=\"translate(0.6 0.5)\" fill=\"#f2b705\" d=\"M16 3.5c1.2 0 1.6 1.8 1.6 3.2V13l10.9 5.4v2l-10.9-2.6-.2 6.6 3.4 2.4v1.4L16 27.4l-4.8.8v-1.4l3.4-2.4-.2-6.6-10.9 2.6v-2L14.4 13V6.7c0-1.4.4-3.2 1.6-3.2z\"/><path fill=\"#fbfaf6\" d=\"M16 3.5c1.2 0 1.6 1.8 1.6 3.2V13l10.9 5.4v2l-10.9-2.6-.2 6.6 3.4 2.4v1.4L16 27.4l-4.8.8v-1.4l3.4-2.4-.2-6.6-10.9 2.6v-2L14.4 13V6.7c0-1.4.4-3.2 1.6-3.2z\"/></svg><div><h1 class=\"ds-band-name\">Little LAX</h1><p class=\"ds-band-sub\">Live model of Los Angeles International</p></div><span class=\"ds-chip\">Live</span></header>",
+      "css": ":host{--ground:#d5dde2;--navy:#1f2a44;--white:#fbfaf6;--yellow:#f2b705;--red:#d6402b;--navy-soft:#4a5672;font-family:Archivo,system-ui,sans-serif;color:var(--navy);font-variant-numeric:tabular-nums}.ds-band{display:inline-flex;align-items:center;gap:10px;padding:8px 14px 8px 10px;background:var(--navy);color:var(--white);box-shadow:0 6px 18px rgb(31 42 68 / 0.25)}.ds-band-name{margin:0;font-size:1.05rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase}.ds-band-sub{margin:1px 0 0;font-size:.75rem;opacity:.85}.ds-chip{margin-left:6px;padding:2px 7px;font-size:.7rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;background:var(--yellow);color:var(--navy)}"
+    },
+    {
+      "name": "Status Chip",
+      "kind": "chip",
+      "refersTo": "status-chip",
+      "description": "Live (yellow) or Connecting (outlined) state in the band.",
+      "html": "<div class=\"ds-wrap\"><span class=\"ds-chip\">Live</span><span class=\"ds-chip ds-off\">Connecting</span></div>",
+      "css": ":host{--ground:#d5dde2;--navy:#1f2a44;--white:#fbfaf6;--yellow:#f2b705;--red:#d6402b;--navy-soft:#4a5672;font-family:Archivo,system-ui,sans-serif;color:var(--navy);font-variant-numeric:tabular-nums}.ds-wrap{display:inline-flex;gap:12px;padding:10px;background:var(--navy)}.ds-chip{padding:2px 7px;font-size:.7rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;background:var(--yellow);color:var(--navy)}.ds-off{background:transparent;color:var(--white);outline:1px solid var(--white)}"
+    },
+    {
+      "name": "Legend Card",
+      "kind": "card",
+      "refersTo": "legend-card",
+      "description": "Folded \"How to read this card\" legend: numbered rows pairing a drawn example with one sentence.",
+      "html": "<details class=\"ds-legend\" open><summary>How to read this card</summary><ol><li><svg viewBox=\"0 0 44 20\"><line x1=\"2\" y1=\"10\" x2=\"42\" y2=\"10\" stroke=\"#c4ccd1\" stroke-width=\"4\"/><line x1=\"2\" y1=\"10\" x2=\"42\" y2=\"10\" stroke=\"#d6402b\" stroke-width=\"2.5\" stroke-dasharray=\"5 4\"/></svg><span><b>Dashed red streets</b> are estimated jams, worked out from the nearest freeway detector.</span></li><li><svg viewBox=\"0 0 44 20\"><g stroke=\"#1f2a44\" stroke-width=\"1.2\" fill=\"#f2b705\"><rect x=\"4\" y=\"6\" width=\"17\" height=\"8\"/><rect x=\"23\" y=\"6\" width=\"17\" height=\"8\"/></g></svg><span><b>Yellow trains</b> are Metro C and K Line trains, one block per car.</span></li></ol><p class=\"ds-credits\">OpenStreetMap contributors · Caltrans · LA Metro · adsb.lol</p></details>",
+      "css": ":host{--ground:#d5dde2;--navy:#1f2a44;--white:#fbfaf6;--yellow:#f2b705;--red:#d6402b;--navy-soft:#4a5672;font-family:Archivo,system-ui,sans-serif;color:var(--navy);font-variant-numeric:tabular-nums}.ds-legend{width:330px;background:var(--white);border:2px solid var(--navy);box-shadow:0 6px 18px rgb(31 42 68 / 0.18);font-size:.82rem;line-height:1.35}.ds-legend summary{cursor:pointer;padding:8px 12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;font-size:.75rem;background:var(--yellow)}.ds-legend summary:focus-visible{outline:2px solid var(--red);outline-offset:2px}.ds-legend ol{margin:0;padding:10px 12px 4px;list-style:none;counter-reset:step;display:grid;gap:10px}.ds-legend li{display:grid;grid-template-columns:22px 46px 1fr;gap:8px;align-items:start;counter-increment:step}.ds-legend li::before{content:counter(step);display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--navy);color:var(--white);font-weight:800;font-size:.7rem}.ds-legend svg{width:46px;height:21px}.ds-credits{margin:6px 12px 10px;font-size:.68rem;color:var(--navy-soft)}"
+    },
+    {
+      "name": "Selection Card",
+      "kind": "card",
+      "refersTo": "selection-card",
+      "description": "Card for a tapped plane, train or camera; a bottom sheet under 720px.",
+      "html": "<aside class=\"ds-card\"><button class=\"ds-close\" aria-label=\"Close\"><svg viewBox=\"0 0 16 16\"><path d=\"M3 3l10 10M13 3L3 13\" stroke=\"currentColor\" stroke-width=\"2\"/></svg></button><div class=\"ds-art\"><svg viewBox=\"0 0 80 40\" width=\"120\"><g transform=\"translate(2 1.5)\"><path d=\"M10 20h40l14-12h4l-6 12h12v2H62l6 12h-4L50 22H10z\" fill=\"#f2b705\"/></g><path d=\"M10 20h40l14-12h4l-6 12h12v2H62l6 12h-4L50 22H10z\" fill=\"#fbfaf6\" stroke=\"#1f2a44\" stroke-width=\"1.4\" stroke-linejoin=\"round\"/></svg></div><h2>American Airlines</h2><p class=\"ds-sub\">AAL789 · Boeing 777-200</p><p class=\"ds-phase\"><span class=\"ds-num\">2</span>Number 2 to land</p><dl><div><dt>Altitude</dt><dd>1,800 ft</dd></div><div><dt>Speed</dt><dd>142 kt</dd></div><div><dt>Registration</dt><dd>N774AN</dd></div></dl></aside>",
+      "css": ":host{--ground:#d5dde2;--navy:#1f2a44;--white:#fbfaf6;--yellow:#f2b705;--red:#d6402b;--navy-soft:#4a5672;font-family:Archivo,system-ui,sans-serif;color:var(--navy);font-variant-numeric:tabular-nums}.ds-card{position:relative;width:300px;padding:14px 16px 16px;background:var(--white);border:2px solid var(--navy);box-shadow:0 10px 28px rgb(31 42 68 / 0.25)}.ds-close{position:absolute;top:8px;right:8px;width:30px;height:30px;display:grid;place-items:center;border:0;background:transparent;color:var(--navy);cursor:pointer}.ds-close svg{width:14px;height:14px}.ds-close:hover{background:var(--ground)}.ds-close:focus-visible{outline:2px solid var(--red);outline-offset:2px}.ds-close:active{background:var(--ground)}.ds-art{height:150px;display:grid;place-items:center;background:var(--ground)}.ds-card h2{margin:12px 0 2px;font-size:1.25rem;font-weight:800;line-height:1.15}.ds-sub{margin:0;font-size:.8rem;color:var(--navy-soft)}.ds-phase{display:flex;align-items:center;gap:8px;margin:12px 0 0;font-weight:600}.ds-num{display:grid;place-items:center;min-width:22px;height:22px;border-radius:50%;background:var(--red);color:var(--white);font-size:.72rem;font-weight:800}.ds-card dl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 0;padding-top:12px;border-top:2px solid var(--navy)}.ds-card dt{font-size:.65rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--navy-soft)}.ds-card dd{margin:2px 0 0;font-weight:600}"
+    },
+    {
+      "name": "Circled Numeral and Line Badge",
+      "kind": "custom",
+      "refersTo": "step-numeral",
+      "description": "The card's only numbering device: navy disc, card-white 800 lettering.",
+      "html": "<div class=\"ds-row\"><span class=\"ds-badge\">1</span><span class=\"ds-badge\">2</span><span class=\"ds-badge\">C</span><span class=\"ds-badge\">K</span><span class=\"ds-badge ds-gate\">71A</span></div>",
+      "css": ":host{--ground:#d5dde2;--navy:#1f2a44;--white:#fbfaf6;--yellow:#f2b705;--red:#d6402b;--navy-soft:#4a5672;font-family:Archivo,system-ui,sans-serif;color:var(--navy);font-variant-numeric:tabular-nums}.ds-row{display:flex;gap:10px;align-items:center;padding:12px;background:var(--ground)}.ds-badge{display:grid;place-items:center;min-width:16px;height:16px;padding:0 2px;border-radius:50%;background:var(--navy);color:var(--white);font-size:10px;font-weight:800}.ds-gate{font-size:9px;font-weight:700;min-width:22px;height:22px}"
+    },
+    {
+      "name": "Station Plate",
+      "kind": "custom",
+      "refersTo": "",
+      "description": "Station dot with a card-white keylined name plate, printed on the side away from traffic.",
+      "html": "<div class=\"ds-stage\"><span class=\"ds-dot\"></span><span class=\"ds-plate\">Aviation/Century</span></div>",
+      "css": ":host{--ground:#d5dde2;--navy:#1f2a44;--white:#fbfaf6;--yellow:#f2b705;--red:#d6402b;--navy-soft:#4a5672;font-family:Archivo,system-ui,sans-serif;color:var(--navy);font-variant-numeric:tabular-nums}.ds-stage{display:flex;align-items:center;gap:4px;padding:16px;background:var(--ground)}.ds-dot{width:10px;height:10px;border-radius:50%;background:var(--white);box-shadow:0 0 0 2px var(--navy)}.ds-plate{padding:0 3px;height:16px;line-height:16px;font-size:12px;font-weight:600;background:var(--white);outline:1px solid var(--navy);color:var(--navy)}"
+    },
+    {
+      "name": "Freeway Shield",
+      "kind": "custom",
+      "refersTo": "",
+      "description": "Navy shield with a card-white route number for the 405 and 105.",
+      "html": "<div class=\"ds-stage\"><svg viewBox=\"0 0 30 28\" width=\"30\" height=\"28\"><path d=\"M2 2h26q1 15-13 24Q1 17 2 2z\" fill=\"#1f2a44\"/><text x=\"15\" y=\"14\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"Archivo, sans-serif\" font-size=\"11\" font-weight=\"800\" fill=\"#fbfaf6\">405</text></svg></div>",
+      "css": ":host{--ground:#d5dde2;--navy:#1f2a44;--white:#fbfaf6;--yellow:#f2b705;--red:#d6402b;--navy-soft:#4a5672;font-family:Archivo,system-ui,sans-serif;color:var(--navy);font-variant-numeric:tabular-nums}.ds-stage{display:inline-block;padding:12px;background:#9da8b0}"
+    },
+    {
+      "name": "Loader",
+      "kind": "custom",
+      "refersTo": "loader",
+      "description": "A plane rolling down a navy runway and taking off while the airport loads.",
+      "html": "<div class=\"ds-loader\"><svg viewBox=\"0 0 240 60\" width=\"240\"><line x1=\"10\" y1=\"44\" x2=\"230\" y2=\"44\" stroke=\"#1f2a44\" stroke-width=\"10\"/><line class=\"ds-dashes\" x1=\"14\" y1=\"44\" x2=\"226\" y2=\"44\" stroke=\"#fbfaf6\" stroke-width=\"1.5\" stroke-dasharray=\"8 7\"/><g class=\"ds-plane\"><path d=\"M0 0h20l9-7h3l-4 7h8v2h-8l4 7h-3l-9-7H0z\" fill=\"#fbfaf6\" stroke=\"#1f2a44\" stroke-width=\"1.2\" transform=\"translate(44 33) scale(-1 1)\"/></g></svg><p><b>Little LAX</b> is loading the airport</p></div>",
+      "css": ":host{--ground:#d5dde2;--navy:#1f2a44;--white:#fbfaf6;--yellow:#f2b705;--red:#d6402b;--navy-soft:#4a5672;font-family:Archivo,system-ui,sans-serif;color:var(--navy);font-variant-numeric:tabular-nums}.ds-loader{display:grid;justify-items:center;gap:8px;padding:24px;background:var(--ground)}.ds-loader p{margin:0;font-size:.9rem}.ds-plane{animation:ds-takeoff 2.4s cubic-bezier(0.55,0,0.45,1) infinite}.ds-dashes{animation:ds-roll .6s linear infinite}@keyframes ds-takeoff{60%{transform:translate(150px,0)}100%{transform:translate(210px,-30px) rotate(-12deg);opacity:0}}@keyframes ds-roll{to{stroke-dashoffset:-15}}@media (prefers-reduced-motion: reduce){.ds-plane,.ds-dashes{animation:none}}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Safety Card Plate",
+    "overview": "**Creative North Star: \"The Safety Card Plate\"**\n\nThe whole district, from the runways to the 405/105 interchange and the Metro stations, is drawn as one printed plate from an airline safety card. Every machine is drawn in its exact shape (aircraft from real length, span and engine layout; trains one block per car; freeway traffic one car per lane at detector density) and explained by pictures and numbers, never by panels. The page is the card: a coated gray ground, navy line work, card-white fills, and a small set of reserved spot inks.\n\nIt is a print, not a screen. Fills sit slightly off-register from their navy outlines, numbering is a circled navy numeral, and the edge of the data is a dashed trim line like a cut mark. Close up, the card gains an added muted green for trees and grass, the Pacific prints in a ruled water texture, and buildings stand as flat pale navy walls under card-white roof caps with thin navy parapet keylines. It refuses the dark flight-tracker map with glowing dots, the dashboard, the ordinary web map with pins, and any echo of tinySFO.",
+    "keyCharacteristics": [
+      "Four printing inks plus card stock; every spot ink has one reserved meaning.",
+      "Measured things print solid; estimated things print dashed.",
+      "Off-register fills, navy keylines, circled numerals: the print devices, used everywhere the card draws.",
+      "Square card-stock panels with 2px navy borders; circles only for numerals.",
+      "Flat walls and lighting: no soft shading on the scene itself."
+    ],
+    "rules": [
+      {
+        "name": "The Reserved Ink Rule",
+        "body": "Red means congestion or selection, yellow means trains and airfield paint. No vehicle, building or decoration ever prints in red or yellow; car and parked-car palettes are limited to white, two grays and navy.",
+        "section": "colors"
+      },
+      {
+        "name": "The Sewing Pattern Rule",
+        "body": "Measured data prints solid; estimated data prints dashed. Caltrans freeway jams are a solid red edge; street jams worked out from detectors are a dashed red line (2 by 1.5); where the data ends, the trim is a dashed navy line.",
+        "section": "colors"
+      },
+      {
+        "name": "The Off-Register Rule",
+        "body": "Fills print a hair off their navy keyline, never on it: aircraft fills by 0.9 by 0.7px, train fills by 0.8 by 0.6px, roof caps by 2 by -2px, the card art's yellow pass by 2 by 1.5px, the favicon's yellow pass by 0.6 by 0.5. The outline stays true; the fill moves.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** take every color from the ink set: `INK` in `scene.ts` and the matching `--ground`, `--navy`, `--white`, `--yellow`, `--red` on `:root`.",
+      "**Do** draw new machines from real dimensions, card-white filled with a navy keyline, fill offset off-register.",
+      "**Do** print measured data solid and estimates dashed, and say \"estimated\" in words where the legend explains it.",
+      "**Do** number things with the circled navy numeral (800 weight, card-white text) and nothing else.",
+      "**Do** add close-up detail behind a zoom threshold from the list above, keyed to `DECKS_FROM` when it belongs to the freeway structure.",
+      "**Do** keep panels square with a 2px navy border and card-white ground.",
+      "**Do** keep walls flat (`fill-extrusion-vertical-gradient: false`) and roofs as card-white caps.",
+      "**Do** keep the 12px edge inset and the 720px breakpoint for any new card furniture."
+    ],
+    "donts": [
+      "**Don't** use red or yellow for anything but their reserved meanings; no red or yellow cars, buildings or decoration.",
+      "**Don't** add a fifth spot ink. Tree green is the single exception, and it is provisional.",
+      "**Don't** explain the scene with a panel, stat tile or chart when a drawn thing can carry it.",
+      "**Don't** use a dark basemap, glowing dots, or map pins.",
+      "**Don't** round card corners or use circles for anything but numerals and station dots.",
+      "**Don't** soft-shade walls or add gradients to the scene.",
+      "**Don't** let a label sit over traffic or another label; place it on the clear side or skip it.",
+      "**Don't** use em dashes in UI copy."
+    ]
+  }
+}
