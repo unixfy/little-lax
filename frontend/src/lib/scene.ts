@@ -13,7 +13,7 @@ const FREE_FLOW_MPH = 70;
 const JAM_MPH = 30; // segments below this get the red jam stripe
 export const DECKS_FROM = 16; // zoom where freeways switch from flat lines to 3D decks
 
-type Line = { id: string; pts: [number, number][]; cum: number[]; length: number; lanes: number; box: [number, number, number, number]; h?: number[] };
+type Line = { id: string; pts: [number, number][]; cum: number[]; length: number; lanes: number; box: [number, number, number, number]; h?: number[]; under?: boolean[] };
 type Feature = { properties: Record<string, any>; geometry: { type: string; coordinates: any } };
 export type Hit = { kind: 'aircraft' | 'trains' | 'cameras'; id: string };
 
@@ -93,14 +93,20 @@ function quad(p: Path2D, x: number, y: number, ux: number, uy: number, L: number
 	p.closePath();
 }
 
-// A polyline offset sideways by `off` pixels (positive = right of travel direction).
-function offsetLine(p: Path2D, pts: { x: number; y: number }[], off: number) {
+// A polyline offset sideways by `off` pixels (positive = right of travel), broken where `skip` is set.
+function offsetLine(p: Path2D, pts: { x: number; y: number }[], off: number, skip?: boolean[]) {
+	let pen = false;
 	for (let i = 0; i < pts.length; i++) {
+		if (skip?.[i]) {
+			pen = false;
+			continue;
+		}
 		const a = pts[Math.max(i - 1, 0)], b = pts[Math.min(i + 1, pts.length - 1)];
 		const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
 		const x = pts[i].x - (dy / len) * off, y = pts[i].y + (dx / len) * off;
-		if (i) p.lineTo(x, y);
+		if (pen) p.lineTo(x, y);
 		else p.moveTo(x, y);
+		pen = true;
 	}
 }
 
@@ -109,7 +115,7 @@ export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Fea
 	const gatePts = airfield.filter((f) => f.properties.aeroway === 'gate' && f.properties.ref).map((f) => ({ lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], ref: String(f.properties.ref) }));
 	const freeways = roads
 		.filter((f) => profiles.has(f.properties.id))
-		.map((f) => ({ ...line(f.properties.id, profiles.get(f.properties.id)!.pts, lanesOf(f.properties)), h: profiles.get(f.properties.id)!.h }));
+		.map((f) => ({ ...line(f.properties.id, profiles.get(f.properties.id)!.pts, lanesOf(f.properties)), h: profiles.get(f.properties.id)!.h, under: profiles.get(f.properties.id)!.under }));
 	// Streets carry cars close up only. Two-way streets put the first half of their lanes against the way's direction.
 	const streets = roads
 		.filter((f) => f.geometry.type === 'LineString' && f.properties.highway in DEFAULT_LANES && !String(f.properties.highway).startsWith('motorway'))
@@ -117,6 +123,7 @@ export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Fea
 	const rails = transit.filter((f) => f.geometry.type === 'LineString').map((f) => line(f.properties.id, f.geometry.coordinates, 1));
 	const stations = transit.filter((f) => f.geometry.type === 'Point');
 	const freewayPts = freeways.flatMap((f) => f.pts);
+	let badges: [number, number][] = []; // line badges from the last frame, kept clear of station names
 	const shields = ['I 405', 'I 105'].map((ref) => {
 		const way = freeways.filter((w) => roads.find((f) => f.properties.id === w.id)?.properties.ref === ref).sort((a, b) => b.length - a.length)[0];
 		return { num: ref.slice(2), at: way?.pts[Math.floor(way.pts.length / 2)] };
@@ -149,6 +156,7 @@ export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Fea
 		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 		ctx.clearRect(0, 0, w, h);
 		hits = [];
+		const badgesNow: [number, number][] = [];
 
 		const z = map.getZoom();
 		const pxPerM = 2 ** z / (156_543.03 * Math.cos((LAX.lat * Math.PI) / 180));
@@ -193,7 +201,7 @@ export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Fea
 		const sides = new Path2D();
 		const carUp = 1.4 * pxPerM * Math.sin(pitch); // roof height in pixels, so cars stand like the parked ones
 		const glass = new Path2D();
-		const lanesDash = new Path2D(), edgeYellow = new Path2D(), edgeWhite = new Path2D(), jam = new Path2D();
+		const jam = new Path2D();
 		const roadsNow = detailed ? [...freeways, ...streets] : freeways;
 		for (const f of roadsNow) {
 			if (f.length < 1 || f.box[2] < view.getWest() || f.box[0] > view.getEast() || f.box[3] < view.getSouth() || f.box[1] > view.getNorth()) continue;
@@ -208,21 +216,15 @@ export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Fea
 			}
 			const half = (f.lanes * lw) / 2;
 			const back = street?.twoWay ? Math.floor(f.lanes / 2) : 0; // lanes running against the way
-			// Freeway paint only: street centre lines are a map layer, so buildings hide them properly.
-			if (detailed && !street) {
-				for (let l = 1; l < f.lanes; l++) offsetLine(lanesDash, sp, -half + l * lw);
-				if (f.lanes > 1) {
-					offsetLine(edgeYellow, sp, -half + 0.8); // Caltrans: yellow on the median edge, white on the right
-					offsetLine(edgeWhite, sp, half - 0.8);
-				}
-			}
+			// Lane paint lives on the 3D decks and street centre lines in a map layer, so the map hides them properly.
+			const hidden = z >= DECKS_FROM ? f.under : undefined; // a higher deck passes over these points
 			// Street speeds are estimates against the limit; residential streets just get light traffic.
 			const limit = (seg?.limit as number) ?? 25;
 			const mph = street ? (seg ? FREE_FLOW_MPH * ((seg.speed as number) / limit) : FREE_FLOW_MPH) : (seg?.speed as number);
 			if (mph === undefined) continue;
 			if (!street && mph < JAM_MPH) {
-				offsetLine(jam, sp, -half - 1.5);
-				offsetLine(jam, sp, half + 1.5);
+				offsetLine(jam, sp, -half - 1.5, hidden);
+				offsetLine(jam, sp, half + 1.5, hidden);
 			}
 			const perLane = Math.max(1, Math.round(((street ? (seg ? 0.35 : 0.08) : 1) * density(mph) * f.length) / 1000));
 			const drive = street ? Math.min(limit, 40) * (seg ? (seg.speed as number) / limit : 1) : mph;
@@ -235,6 +237,7 @@ export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Fea
 					const s = ((((i + jitter(i, lane) * 0.7) / perLane) * f.length + v * t) % f.length + f.length) % f.length;
 					let k = 1;
 					while (k < f.cum.length - 1 && f.cum[k] < s) k++;
+					if (hidden?.[k] || hidden?.[k - 1]) continue;
 					const a = sp[k - 1], b = sp[k];
 					const frac = (s - f.cum[k - 1]) / (f.cum[k] - f.cum[k - 1] || 1);
 					const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
@@ -256,16 +259,6 @@ export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Fea
 			}
 		}
 		ctx.lineCap = 'butt';
-		if (detailed) {
-			ctx.lineWidth = 0.8;
-			ctx.strokeStyle = INK.white;
-			ctx.setLineDash([3 * pxPerM, 9 * pxPerM]); // real skip lines: 3 m paint, 9 m gap
-			ctx.stroke(lanesDash);
-			ctx.setLineDash([]);
-			ctx.stroke(edgeWhite);
-			ctx.strokeStyle = INK.yellow;
-			ctx.stroke(edgeYellow);
-		}
 		ctx.lineWidth = 2;
 		ctx.strokeStyle = INK.red;
 		ctx.stroke(jam);
@@ -290,9 +283,12 @@ export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Fea
 			ctx.textAlign = 'center';
 			ctx.textBaseline = 'middle';
 			ctx.font = '700 9px Archivo, sans-serif';
+			const shown: { x: number; y: number }[] = [];
 			for (const g of gatePts) {
 				const p = proj(g.lon, g.lat);
-				if (!onScreen(p.x, p.y, 10)) continue;
+				if (!onScreen(p.x, p.y, -12)) continue; // whole numeral on screen, never clipped
+				if (shown.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < 20)) continue; // dense piers show every other gate until closer
+				shown.push(p);
 				const r = Math.max(ctx.measureText(g.ref).width / 2 + 3, 7);
 				ctx.fillStyle = INK.navy;
 				ctx.beginPath();
@@ -317,7 +313,8 @@ export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Fea
 				// Print on the side away from a freeway, so cars never run under the name.
 				const [lon, lat] = st.geometry.coordinates;
 				const reach = tw / pxPerM / M_LON, rise = 10 / pxPerM / M_LAT;
-				const left = freewayPts.some(([x, y]) => x > lon && x < lon + reach && Math.abs(y - lat) < rise);
+				const right = (x: number, y: number) => x > p.x && x < p.x + tw && Math.abs(y - p.y) < 14;
+				const left = freewayPts.some(([x, y]) => x > lon && x < lon + reach && Math.abs(y - lat) < rise) || badges.some(([x, y]) => right(x, y));
 				const lx = left ? p.x - tw : p.x;
 				if (placed.some(([x, y, pw]) => Math.abs(y - p.y) < 15 && lx < x + pw && x < lx + tw)) continue;
 				placed.push([lx, p.y, tw]);
@@ -383,9 +380,14 @@ export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Fea
 				ctx.strokeRect(-carW / 2, y, carW, carL);
 			}
 			ctx.restore();
-			if (z >= 12.5) badge(p.x - carW - 10, p.y + 10, tr.line);
+			if (z >= 12.5) {
+				badge(p.x - carW - 10, p.y + 10, tr.line);
+				badgesNow.push([p.x - carW - 10, p.y + 10]);
+			}
 			hits.push({ hit: { kind: 'trains', id }, x: p.x, y: p.y });
 		}
+
+		badges = badgesNow;
 
 		// Traffic cameras: a small navy camera pictogram.
 		for (const [id, c] of Object.entries(state.cameras ?? {})) {

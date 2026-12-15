@@ -8,7 +8,7 @@
 	import { PUBLIC_BACKEND_URL } from '$app/env/public';
 	import { connect, type State, type Item } from '#lib/live.ts';
 	import { createScene, arrivalOrder, roadWidthExpression, lanesOf, DECKS_FROM, INK, type Hit } from '#lib/scene.ts';
-	import { runways as findRunways, runwayPaint, trees, parkedCars, rooftops, freewayProfiles, freewayDecks, tintBuildings, ocean, gates, holdShorts } from '#lib/detail.ts';
+	import { runways as findRunways, runwayPaint, trees, parkedCars, rooftops, freewayProfiles, freewayDecks, tintBuildings, ocean, gates, holdShorts, parapets } from '#lib/detail.ts';
 	import { silhouette, specFor, AIRLINES } from '#lib/aircraft.ts';
 
 	let container: HTMLDivElement;
@@ -120,7 +120,7 @@
 				layers: [{ id: 'ground', type: 'background', paint: { 'background-color': INK.ground } }]
 			},
 			hash: true, // the camera lives in the URL, so a view can be shared
-			center: wide ? [-118.397, 33.943] : [-118.389, 33.943], // phones: keep the 405 in frame
+			center: wide ? [-118.397, 33.943] : [-118.383, 33.946], // phones: keep the 405 and its shield in frame
 			zoom: wide ? 13.3 : 12.7,
 			pitch: wide ? 48 : 40, // flatter on phones so the district fills the tall screen
 			bearing: -12,
@@ -222,14 +222,15 @@
 					'fill-extrusion-color': ['get', 'tint'],
 					'fill-extrusion-base': height,
 					'fill-extrusion-height': ['+', height, 0.3],
-					'fill-extrusion-translate': [1.2, -1.2],
+					'fill-extrusion-translate': [2, -2], // visible off-register at a glance
 					'fill-extrusion-vertical-gradient': false
 				}
 			});
 
 			extrude('rooftops', rooftops(buildings.features), 15, '#dcdfdd', 'base', 'top');
 			extrude('jet-bridges', stands.bridges, 15, '#c5ccd6', 'base', 'top');
-			extrude('freeway-decks', freewayDecks(roads.features, profiles, lanesOf), DECKS_FROM, ['match', ['get', 'kind'], 'deck', '#b3bbc1', 'column', '#98a2a9', INK.white], 'base', 'top');
+			extrude('freeway-decks', freewayDecks(roads.features, profiles, lanesOf), DECKS_FROM, ['match', ['get', 'kind'], 'deck', '#b3bbc1', 'column', '#98a2a9', 'yellow', INK.yellow, INK.white], 'base', 'top');
+			extrude('parapets', parapets(buildings.features), 15, INK.navy, 'base', 'top');
 
 			const scene = createScene(map, overlay, roads.features, transit.features, rw, profiles, airfield.features);
 			map.on('click', (e) => {

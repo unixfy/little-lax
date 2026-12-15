@@ -39,6 +39,8 @@ function rect(c: Pt, u: Pt, along: number, across: number): Pt[] {
 const poly = (ring: Pt[], properties: Record<string, any> = {}): Out => ({ type: 'Feature', properties, geometry: { type: 'Polygon', coordinates: [ring.map(toLL)] } });
 const area = (ring: Pt[]) => Math.abs(ring.reduce((s, [x, y], i) => { const [x2, y2] = ring[(i + 1) % ring.length]; return s + x * y2 - x2 * y; }, 0)) / 2;
 
+const unit = (a: Pt, b: Pt): Pt => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+
 // Direction of a polygon's longest side: lots and roofs are laid out along it.
 function mainAxis(ring: Pt[]): Pt {
 	let u: Pt = [1, 0], best = 0;
@@ -192,11 +194,11 @@ export function rooftops(buildings: Feature[]): Out[] {
 // Freeways as structures: each motorway way resampled every 20 m with a height per point.
 // Bridges sit at their OSM layer (6.5 m a level); the ground ways that meet them climb at a 4%
 // grade, followed through connected ways until they reach the ground.
-export type Profile = { pts: [number, number][]; h: number[] };
+export type Profile = { pts: [number, number][]; h: number[]; under: boolean[] }; // under: a higher deck passes overhead
 const GRADE = 0.04, LEVEL = 6.5, STEP = 20;
 export function freewayProfiles(roads: Feature[]): Map<string, Profile> {
 	const ways = roads.filter((f) => f.geometry.type === 'LineString' && String(f.properties.highway).startsWith('motorway'));
-	const out = new Map<string, Profile & { m: Pt[]; s: number[]; bridge: boolean }>();
+	const out = new Map<string, Omit<Profile, 'under'> & { m: Pt[]; s: number[]; bridge: boolean }>();
 	const ends = new Map<string, string[]>();
 	const key = (c: number[]) => c.join(',');
 	for (const f of ways) {
@@ -238,7 +240,18 @@ export function freewayProfiles(roads: Feature[]): Map<string, Profile> {
 			if (left > 0.1) queue.push([key(fromStart ? c.at(-1)! : c[0]), left]);
 		}
 	}
-	return new Map([...out].map(([id, { pts, h }]) => [id, { pts, h: h.map((x) => +x.toFixed(2)) }]));
+	// Mark points with another deck at least 3 m higher within 12 m: traffic there is hidden.
+	const grid = new Map<string, { p: Pt; h: number; id: string }[]>();
+	const cell = (p: Pt) => `${Math.floor(p[0] / 25)},${Math.floor(p[1] / 25)}`;
+	for (const [id, w] of out) w.m.forEach((p, i) => grid.set(cell(p), [...(grid.get(cell(p)) ?? []), { p, h: w.h[i], id }]));
+	const covered = (p: Pt, h: number, id: string) => {
+		const [cx, cy] = [Math.floor(p[0] / 25), Math.floor(p[1] / 25)];
+		for (let dx = -1; dx <= 1; dx++)
+			for (let dy = -1; dy <= 1; dy++)
+				for (const o of grid.get(`${cx + dx},${cy + dy}`) ?? []) if (o.id !== id && o.h > h + 3 && Math.hypot(o.p[0] - p[0], o.p[1] - p[1]) < 12) return true;
+		return false;
+	};
+	return new Map([...out].map(([id, w]) => [id, { pts: w.pts, h: w.h.map((x) => +x.toFixed(2)), under: w.m.map((p, i) => covered(p, w.h[i], id)) }]));
 }
 
 // Concrete decks with barrier walls on both edges, and columns under anything in the air.
@@ -257,6 +270,29 @@ export function freewayDecks(roads: Feature[], profiles: Map<string, Profile>, l
 				return [q[0] - ((b[1] - a[1]) / len) * off, q[1] + ((b[0] - a[0]) / len) * off] as Pt;
 			});
 		const [L, R, Li, Ri] = [side(-half), side(half), side(-half + 0.5), side(half - 0.5)];
+		// Paint as thin strips just above the deck, so overpasses hide it like everything else.
+		const n = lanes(f.properties), lh = (n * 3.7) / 2;
+		const tops = m.map((_, i) => (p.h[i] ?? 0) + 0.3);
+		const paint = (kind: string, a: Pt, b: Pt, top: number) =>
+			out.push({ type: 'Feature', properties: { kind, base: +(top + 0.02).toFixed(2), top: +(top + 0.08).toFixed(2) }, geometry: { type: 'Polygon', coordinates: [[...rect([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], unit(a, b), Math.hypot(b[0] - a[0], b[1] - a[1]), 0.18)].map(toLL)] } });
+		if (n > 1) {
+			const [Y, W] = [side(-lh + 0.3), side(lh - 0.3)]; // Caltrans: yellow on the median edge, white on the right
+			for (let i = 1; i < m.length; i++) {
+				paint('yellow', Y[i - 1], Y[i], tops[i]);
+				paint('paint', W[i - 1], W[i], tops[i]);
+			}
+			for (let l = 1; l < n; l++) {
+				const lane = side(-lh + l * 3.7);
+				for (let i = 1; i < m.length; i++) {
+					const len = Math.hypot(lane[i][0] - lane[i - 1][0], lane[i][1] - lane[i - 1][1]);
+					for (let d = 0; d + 3 <= len; d += 12) { // skip lines: 3 m paint, 9 m gap
+						const k0 = d / len, k1 = (d + 3) / len;
+						const at = (k: number): Pt => [lane[i - 1][0] + (lane[i][0] - lane[i - 1][0]) * k, lane[i - 1][1] + (lane[i][1] - lane[i - 1][1]) * k];
+						paint('paint', at(k0), at(k1), tops[i]);
+					}
+				}
+			}
+		}
 		for (let i = 1; i < m.length; i++) {
 			const top = (p.h[i - 1] + p.h[i]) / 2 + 0.3;
 			const base = top > 2 ? top - 1.4 : 0;
@@ -318,7 +354,8 @@ export function gates(airfield: Feature[], buildings: Feature[]) {
 		const reach = 24;
 		bridges.push(poly(rect([q[0] + (u[0] * reach) / 2, q[1] + (u[1] * reach) / 2], u, reach, 3), { base: 3, top: 5.6 }));
 		bridges.push(poly(rect([q[0] + u[0] * reach, q[1] + u[1] * reach], u, 4.5, 4.5), { base: 0, top: 5.8 })); // cab and its wheel leg
-		leadIns.push(poly(rect([q[0] + u[0] * (reach + 35), q[1] + u[1] * (reach + 35)], u, 70, 0.45)));
+		leadIns.push(poly(rect([q[0] + u[0] * (reach + 25), q[1] + u[1] * (reach + 25)], u, 50, 0.45))); // one stand deep
+		leadIns.push(poly(rect([q[0] + u[0] * (reach + 6), q[1] + u[1] * (reach + 6)], u, 0.6, 6))); // stop bar at the nose
 	}
 	return { bridges, leadIns };
 }
@@ -344,14 +381,35 @@ export function holdShorts(list: Runway[], airfield: Feature[]): Out[] {
 				const seg = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
 				const u: Pt = [(q[0] - p[0]) / seg, (q[1] - p[1]) / seg];
 				for (const dir of [-1, 1]) {
-					if (!t.some((v) => side(v) * dir * Math.sign(sq - sp) > 40)) continue; // taxiway doesn't come from this side
+					if (!t.some((v) => side(v) * dir * Math.sign(sq - sp) > 80)) continue; // taxiway doesn't reach the hold line on this side
 					const sin = Math.abs(u[0] * -r[1] + u[1] * r[0]) || 1;
 					for (let j = 0; j < 4; j++) {
 						const s = (76 + j * 0.9) / sin;
-						out.push(poly(rect([x[0] + u[0] * s * dir, x[1] + u[1] * s * dir], u, 0.3, 23)));
+						out.push(poly(rect([x[0] + u[0] * s * dir, x[1] + u[1] * s * dir], r, 23 / sin, 0.3))); // parallel to the runway, as painted
 					}
 				}
 			}
+	}
+	return out;
+}
+
+// Navy parapet keylines round bigger roofs: a thin strip inside each wall, just proud of the roof.
+export function parapets(buildings: Feature[]): Out[] {
+	const out: Out[] = [];
+	for (const f of buildings) {
+		if (f.geometry.type !== 'Polygon') continue;
+		const ring: Pt[] = f.geometry.coordinates[0].map(toM);
+		const a = area(ring);
+		if (a < 600) continue;
+		const top = Number(f.properties.height) || 6;
+		const signed = ring.reduce((s, [x, y], i) => { const [x2, y2] = ring[(i + 1) % ring.length]; return s + x * y2 - x2 * y; }, 0);
+		const inward = signed > 0 ? 1 : -1; // counter-clockwise rings have their inside to the left
+		for (let i = 1; i < ring.length; i++) {
+			const u = unit(ring[i - 1], ring[i]);
+			const nx = -u[1] * 0.5 * inward, ny = u[0] * 0.5 * inward;
+			const [p, q] = [ring[i - 1], ring[i]];
+			out.push(poly([p, q, [q[0] + nx, q[1] + ny], [p[0] + nx, p[1] + ny], p], { base: +(top - 0.3).toFixed(2), top: +(top + 0.4).toFixed(2) }));
+		}
 	}
 	return out;
 }
