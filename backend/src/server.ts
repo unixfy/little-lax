@@ -1,28 +1,30 @@
 import http from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { WebSocketServer } from 'ws';
 import { health, prune, snapshot, takeDiff } from './state.ts';
 import { startAdsb } from './adsb.ts';
 import { startCameras, startCaltrans } from './caltrans.ts';
 
+// The extract is static, so gzip each file once at startup (buildings is ~2 MB raw).
+const GEO = new Map(
+  ['airfield', 'roads', 'buildings', 'transit'].map((n) => [n, gzipSync(readFileSync(new URL(`../data/${n}.geojson`, import.meta.url)))]),
+);
+
 export function start(port: number) {
-  const server = http.createServer(async (req, res) => {
+  const server = http.createServer((req, res) => {
     const path = new URL(req.url ?? '/', 'http://x').pathname;
     res.setHeader('Access-Control-Allow-Origin', '*');
     if (path === '/health') {
       res.setHeader('Content-Type', 'application/json');
       return res.end(JSON.stringify(health));
     }
-    const geo = path.match(/^\/geo\/(airfield|roads)\.geojson$/);
+    const geo = GEO.get(path.match(/^\/geo\/(\w+)\.geojson$/)?.[1] ?? '');
     if (geo) {
       res.setHeader('Content-Type', 'application/geo+json');
+      res.setHeader('Content-Encoding', 'gzip'); // every browser accepts gzip
       res.setHeader('Cache-Control', 'public, max-age=86400');
-      try {
-        return res.end(await readFile(new URL(`../data/${geo[1]}.geojson`, import.meta.url)));
-      } catch {
-        res.statusCode = 500;
-        return res.end();
-      }
+      return res.end(geo);
     }
     res.statusCode = 404;
     res.end();
