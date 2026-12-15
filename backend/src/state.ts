@@ -24,14 +24,6 @@ function changed(kind: Kind) {
   return changes.get(kind)!;
 }
 
-export function get(kind: Kind, id: string) {
-  return maps[kind].get(id);
-}
-
-export function all(kind: Kind) {
-  return maps[kind].values();
-}
-
 export function snapshot() {
   return { type: 'snapshot', data: Object.fromEntries(KINDS.map((k) => [k, Object.fromEntries(maps[k])])) };
 }

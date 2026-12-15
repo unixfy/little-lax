@@ -27,7 +27,7 @@ export function start(port: number) {
     res.statusCode = 404;
     res.end();
   });
-  const wss = new WebSocketServer({ server, path: '/ws' });
+  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 1024 });
   wss.on('connection', (ws) => {
     ws.send(JSON.stringify(snapshot()));
     ws.on('message', () => ws.send('{"type":"pong"}')); // client pings keep proxies from closing idle sockets
@@ -35,6 +35,8 @@ export function start(port: number) {
   const tick = setInterval(() => {
     prune('aircraft', 60_000);
     prune('vehicles', 60_000);
+    prune('freewaySegments', 300_000); // a detector that stops reporting should not leave its last color up
+    prune('streetSegments', 300_000);
     const diff = takeDiff();
     if (!diff) return;
     const msg = JSON.stringify(diff);
