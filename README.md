@@ -14,7 +14,7 @@ npm run setup   # once: installs both apps, creates frontend/.env
 npm run dev     # backend on :8080 and frontend on http://localhost:5173, Ctrl-C stops both
 ```
 
-Both reload on save. Open http://localhost:5173/?fixture to see every layer with fake data and no backend.
+In dev the frontend proxies `/geo` and `/ws` to the backend, so only port 5173 needs to be reachable (works behind cloud port forwarding on `*.coder.unixfy.net`). Both reload on save. Open http://localhost:5173/?fixture to see every layer with fake data and no backend.
 
 `npm test` in `backend/` runs the tests. `npm run osm` refetches the OpenStreetMap extract into `backend/data/` (by hand, rarely).
 

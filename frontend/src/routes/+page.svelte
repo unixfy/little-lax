@@ -48,6 +48,8 @@
 	}
 
 	onMount(() => {
+		// Empty in dev: the Vite proxy forwards /geo and /ws from this origin to the backend.
+		const backend = PUBLIC_BACKEND_URL || location.origin;
 		const map = new maplibregl.Map({
 			container,
 			style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#f6f4ef' } }] },
@@ -68,8 +70,8 @@
 
 		map.on('load', () => {
 			map.addImage('plane', arrow(32, '#1d3557'));
-			map.addSource('airfield', { type: 'geojson', data: `${PUBLIC_BACKEND_URL}/geo/airfield.geojson` });
-			map.addSource('roads', { type: 'geojson', data: `${PUBLIC_BACKEND_URL}/geo/roads.geojson`, promoteId: 'id' });
+			map.addSource('airfield', { type: 'geojson', data: `${backend}/geo/airfield.geojson` });
+			map.addSource('roads', { type: 'geojson', data: `${backend}/geo/roads.geojson`, promoteId: 'id' });
 			for (const s of ['aircraft', 'vehicles', 'cameras']) map.addSource(s, { type: 'geojson', data: points() });
 
 			map.addLayer({ id: 'areas', type: 'fill', source: 'airfield', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': ['match', ['get', 'aeroway'], 'terminal', AREA_COLOR.terminal, AREA_COLOR.apron] } });
@@ -132,7 +134,7 @@
 					for (const items of Object.values<Record<string, any>>(data)) for (const item of Object.values(items)) item.t = Date.now();
 					onChange(data, data);
 				});
-			else connect(`${PUBLIC_BACKEND_URL.replace(/^http/, 'ws')}/ws`, onChange);
+			else connect(`${backend.replace(/^http/, 'ws')}/ws`, onChange);
 			});
 		});
 		return () => map.remove();
