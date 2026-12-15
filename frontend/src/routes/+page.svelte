@@ -7,7 +7,7 @@
 	import mark from '#lib/assets/favicon.svg';
 	import { PUBLIC_BACKEND_URL } from '$app/env/public';
 	import { connect, type State, type Item } from '#lib/live.ts';
-	import { createScene, arrivalOrder, laneWidthExpression, INK, type Hit } from '#lib/scene.ts';
+	import { createScene, arrivalOrder, roadWidthExpression, INK, type Hit } from '#lib/scene.ts';
 	import { silhouette, specFor, AIRLINES } from '#lib/aircraft.ts';
 
 	let container: HTMLDivElement;
@@ -94,7 +94,6 @@
 			// A true width in metres when zoomed in, never thinner than a pixel zoomed out.
 			const metres = (m: number): maplibregl.ExpressionSpecification => ['interpolate', ['exponential', 2], ['zoom'], 12, Math.max(m / 38, 1), 18, m * 2.7];
 			const freeway = is('highway', ['motorway', 'motorway_link']);
-			const freewayWidth: maplibregl.ExpressionSpecification = ['*', ['coalesce', ['to-number', ['get', 'lanes']], 1], laneWidthExpression as maplibregl.ExpressionSpecification];
 			const isLine: maplibregl.ExpressionSpecification = ['==', ['geometry-type'], 'LineString'];
 
 			map.addLayer({ id: 'aprons', type: 'fill', source: 'airfield', filter: ['all', isPoly, is('aeroway', 'apron')], paint: { 'fill-color': '#ccd5da' } });
@@ -106,8 +105,8 @@
 
 			map.addLayer({ id: 'streets', type: 'line', source: 'roads', filter: ['!', freeway], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#c4ccd1', 'line-width': ['match', ['get', 'highway'], ['primary', 'trunk'], 3, 'secondary', 2.2, 1.5] } });
 			map.addLayer({ id: 'street-jams', type: 'line', source: 'roads', filter: ['!', freeway], paint: { 'line-color': INK.red, 'line-opacity': STREET_JAM, 'line-width': 2.2, 'line-dasharray': [2, 1.5] } });
-			map.addLayer({ id: 'freeway-edge', type: 'line', source: 'roads', filter: freeway, layout: { 'line-join': 'round' }, paint: { 'line-color': INK.navy, 'line-width': ['+', freewayWidth, 2] } });
-			map.addLayer({ id: 'freeway', type: 'line', source: 'roads', filter: freeway, layout: { 'line-join': 'round' }, paint: { 'line-color': '#aeb8bf', 'line-width': freewayWidth } });
+			map.addLayer({ id: 'freeway-edge', type: 'line', source: 'roads', filter: freeway, layout: { 'line-join': 'round' }, paint: { 'line-color': INK.navy, 'line-width': roadWidthExpression(2) as maplibregl.ExpressionSpecification } });
+			map.addLayer({ id: 'freeway', type: 'line', source: 'roads', filter: freeway, layout: { 'line-join': 'round' }, paint: { 'line-color': '#aeb8bf', 'line-width': roadWidthExpression() as maplibregl.ExpressionSpecification } });
 
 			map.addLayer({ id: 'rail', type: 'line', source: 'transit', filter: isLine, paint: { 'line-color': INK.navy, 'line-width': 3 } });
 			map.addLayer({ id: 'rail-ties', type: 'line', source: 'transit', filter: isLine, paint: { 'line-color': INK.ground, 'line-width': 1, 'line-dasharray': [1, 1] } });

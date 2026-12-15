@@ -27,7 +27,11 @@ export function laneWidth(z: number) {
 	}
 	return LANE_STOPS.at(-1)![1];
 }
-export const laneWidthExpression = ['interpolate', ['exponential', 2], ['zoom'], ...LANE_STOPS.flat()];
+// MapLibre only allows zoom at the top of an interpolate, so the lane count multiplies each stop.
+export const roadWidthExpression = (extra = 0) => [
+	'interpolate', ['exponential', 2], ['zoom'],
+	...LANE_STOPS.flatMap(([z, w]) => [z, ['+', ['*', ['coalesce', ['to-number', ['get', 'lanes']], 1], w], extra]]),
+];
 
 function line(id: string, pts: [number, number][], lanes: number): Line {
 	const cum = [0];
@@ -235,7 +239,7 @@ export function createScene(map: MapLibre, canvas: HTMLCanvasElement, roads: Fea
 		// Aircraft: shadow on the ground, the plane lifted by its altitude, lowest drawn first.
 		const planes = Object.entries(state.aircraft ?? {}).sort(([, a], [, b]) => (a.alt ?? 0) - (b.alt ?? 0));
 		for (const [id, a] of planes) {
-			const dt = Math.min((now - a.t) / 1000, 10);
+			const dt = Math.min(Math.max((Date.now() - a.t) / 1000, 0), 10); // a.t is wall-clock, unlike the frame time
 			const hdg = ((a.heading ?? 0) * Math.PI) / 180;
 			const m = dt * (a.speed ?? 0) * 0.5144;
 			const ground = proj(a.lon + (m * Math.sin(hdg)) / M_LON, a.lat + (m * Math.cos(hdg)) / M_LAT);
